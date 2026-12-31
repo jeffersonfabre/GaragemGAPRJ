@@ -93,10 +93,14 @@ const Arquivos = (() => {
     for (const m of new Set([t.de.slice(0, 7), t.ate.slice(0, 7)])) await B.carrega(m);
     const d = await pdf(true), y = topo(d, 'Passagem de serviço do graduado de dia', `${B.cfg.om}, ${dh(t.de)} a ${dh(t.ate)}. De ${t.nome} para ${t.para}${t.oficial ? '. Oficial de dia: ' + t.oficial : ''}`);
     const l = B.dosMeses('mov', [...new Set([t.de.slice(0, 7), t.ate.slice(0, 7)])]).filter(m => (m.saida >= t.de && m.saida < t.ate) || (m.retorno && m.retorno >= t.de && m.retorno < t.ate)).sort((a, b) => a.saida < b.saida ? -1 : 1);
-    d.autoTable({ ...est, startY: y, head: [['Registro', 'Motorista', 'Destino', 'Saída', 'Chegada', 'Km na saída', 'Km na chegada', 'Rodou']], body: l.map(m => [m.reg, m.motNome, m.dest, dh(m.saida), dh(m.retorno), R.num(m.kmS), m.kmR != null ? R.num(m.kmR) : '', m.kmR != null ? R.num(m.kmR - m.kmS) : '']), columnStyles: direita(5, 6, 7) });
+    d.autoTable({ ...est, styles: { ...est.styles, cellPadding: 1.2 }, startY: y, head: [['Registro', 'Motorista', 'Destino', 'Saída', 'Chegada', 'Km na saída', 'Km na chegada', 'Rodou']], body: l.map(m => [m.reg, m.motNome, m.dest, dh(m.saida), dh(m.retorno), R.num(m.kmS), m.kmR != null ? R.num(m.kmR) : '', m.kmR != null ? R.num(m.kmR - m.kmS) : '']), columnStyles: direita(5, 6, 7) });
     let k = d.lastAutoTable.finalY + 8; const par = (a, b) => { d.setFontSize(10.5); const x = d.splitTextToSize(a + ': ' + b, d.internal.pageSize.getWidth() - 28); if (k + x.length * 5 > d.internal.pageSize.getHeight() - 16) { d.addPage(); k = 20; } d.text(x, 14, k); k += x.length * 5 + 2; };
-    par('Ficaram na rua', t.rua.length ? t.rua.map(x => `${x.reg} com ${x.mot}, ${x.dest}, volta ${dh(x.prev)}`).join('; ') : 'nenhuma'); par('Na oficina', t.baixadas.length ? t.baixadas.map(x => `${x.reg} (${x.motivo.toLowerCase()})`).join('; ') : 'nenhuma'); par('Ocorrências', t.obs || 'sem alteração');
-    assina(d, k, [t.nome, t.para, ...(t.oficial ? [t.oficial + ', oficial de dia'] : [])]); pes(d);
+    /* resumo e assinaturas ficam na mesma folha: ninguém assina uma folha em branco */
+    const resumo = [['Ficaram na rua', t.rua.length ? t.rua.map(x => `${x.reg} com ${x.mot}, ${x.dest}, volta ${dh(x.prev)}`).join('; ') : 'nenhuma'], ['Na oficina', t.baixadas.length ? t.baixadas.map(x => `${x.reg} (${x.motivo.toLowerCase()})`).join('; ') : 'nenhuma'], ['Ocorrências', t.obs || 'sem alteração']];
+    d.setFontSize(10.5); const altura = resumo.reduce((s, [a, b]) => s + d.splitTextToSize(a + ': ' + b, d.internal.pageSize.getWidth() - 28).length * 5 + 2, 34);
+    if (k + altura > d.internal.pageSize.getHeight()) { d.addPage(); k = 20; }
+    resumo.forEach(([a, b]) => par(a, b));
+    assina(d, k, [t.nome + ' (sai)', t.para + ' (entra)', ...(t.oficial ? [t.oficial + ' (oficial de dia)'] : [])]); pes(d);
     return salva(nomePdf(`Passagem de serviço ${t.ate.slice(0, 10)}`), d.output('arraybuffer'));
   }
   async function copia() { const o = await B.copiaTudo(); if (exemplo()) o.exemplo = true; return salva(`${NOME} copia ${hoje()}${exemplo() ? ' exemplo' : ''}.json`, JSON.stringify(o)); }
