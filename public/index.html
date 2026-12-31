@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>GaragemGAPRJ</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0b2340">
+<meta name="description" content="Controle das viaturas da garagem: quem saiu, quando volta, oficina, combustível e multas.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icone-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/garagem.css">
+</head>
+<body>
+<button class="pula" data-a="pula">Ir para o conteúdo</button>
+<div id="entrada"></div>
+<div id="app">
+  <aside id="lado"></aside>
+  <div id="meio">
+    <div id="tarja"></div>
+    <header id="topo"><div id="topo-e"></div><div id="topo-d" class="conta-u"></div></header>
+    <div id="cab"></div>
+    <main id="tela"></main>
+    <footer id="rodape">
+      <img src="img/domdevlabs-logo.webp" width="116" height="96" alt="DomDevLabs">
+      <p><b>GaragemGAPRJ</b> <span id="versao"></span><br>Desenvolvido por DomDevLabs<br><a href="mailto:domdevlabs@gmail.com">domdevlabs@gmail.com</a></p>
+    </footer>
+    <nav id="barra" aria-label="Atalhos"></nav>
+  </div>
+</div>
+<dialog id="folha" aria-labelledby="folha-t"></dialog>
+<div id="avisos" role="status" aria-live="polite" popover="manual"></div>
+
+<script src="vendor/supabase.js"></script>
+<script src="js/desenhos.js"></script>
+<script src="js/regras.js"></script>
+<script src="js/exemplo.js"></script>
+<script src="js/dados.js"></script>
+<script src="js/acoes.js"></script>
+<script src="js/arquivos.js"></script>
+<script src="js/base.js"></script>
+<script src="js/telas.js"></script>
+<script src="js/guia.js"></script>
+<script src="js/folhas.js"></script>
+<script src="js/config.js"></script>
+<script src="js/nuvem.js"></script>
+<script src="js/entrada.js"></script>
+<script src="js/inicio.js"></script>
+</body>
+</html>

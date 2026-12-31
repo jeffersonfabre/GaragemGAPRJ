@@ -1,0 +1,6 @@
+{
+  "name": "garagemgaprj-testes",
+  "private": true,
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "@electric-sql/pglite": "^0.6.4" }
+}
