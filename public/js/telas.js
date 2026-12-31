@@ -18,8 +18,8 @@ function vaga(g, v, a, q) {
   const alerta = !v.mov && v.estado === 'ok' && (crlv.nivel === 3 ? 'licenciamento vencido' : rev && rev.nivel === 3 ? 'revisão vencida' : '');
   const guerra = v.mov ? v.mov.motNome.split(' ').slice(1).join(' ') || v.mov.motNome : '', cb = v.cb == null ? null : v.cb;
   const pe = { livre: cb == null ? '' : `<span class="tq${cb <= 2 ? ' baixo' : ''}"><em style="width:${Math.max(6, cb * 12.5)}%"></em></span>`,
-    reserva: res && `<span class="pe">sai ${res.ida.slice(0, 10) === hj ? R.hora(res.ida) : 'amanhã'}</span>`,
-    rua: v.mov && `<span class="pe">até ${v.mov.prev.slice(0, 10) === hj ? R.hora(v.mov.prev) : R.dBR(v.mov.prev).slice(0, 5)}</span>`,
+    reserva: res && `<span class="pe">sai ${R.hora(res.ida)}</span>`,
+    rua: v.mov && `<span class="pe">até ${v.mov.prev.slice(0, 10) === hj || R.minEntre(a, v.mov.prev) < 720 ? R.hora(v.mov.prev) : R.dBR(v.mov.prev).slice(0, 5)}</span>`,
     atraso: v.mov && `<span class="pe">+${R.duracao(R.minEntre(v.mov.prev, a))}</span>`,
     baixada: v.baixa && `<span class="pe">há ${R.duracao(R.minEntre(v.baixa.desde, a))}</span>` }[tipo] || '';
   const [cls, cor, icone, fala] = { livre: ['livre', 'c-ok', 'chave', 'na garagem' + (cb == null ? '' : ', ' + tanqueTxt(cb))], reserva: ['livre reserva', 'c-rua', 'agenda', 'reservada'], rua: ['rua', 'c-rua', 'rota', 'na rua com ' + (v.mov && v.mov.motNome)],
