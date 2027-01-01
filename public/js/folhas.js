@@ -239,6 +239,7 @@ FOLHAS.vtr = {
     return {
       titulo: v ? 'Editar viatura' : 'Nova viatura', sub: 'Vaga ' + g, carro: v, botao: 'Guardar', antes: v ? `<button type="button" class="b p" data-a="retira:${v.id}">Tirar da carga</button>` : '',
       corpo: `<div class="par">${cp('REG FAB', inp('reg', x.reg, 'maxlength="10" autocapitalize="characters"'), '<span id="lido">Exemplo: 19BP042</span>')}${cp('Placa', inp('placa', x.placa, 'maxlength="8" autocapitalize="characters"'))}</div>
+      <div class="cp"><button type="button" class="b v" style="justify-self:start" data-a="buscaPlaca">${ic('busca')}Buscar dados pela placa</button><small id="dplaca" role="status">Grátis, até 5 viaturas por mês. Envia a placa ao serviço fipe.api.br</small></div>
       <div class="par">${cp('Marca', inp('marca', x.marca, 'list="l-marca" maxlength="30" autocomplete="off"'))}${cp('Modelo', inp('modelo', x.modelo, 'list="l-modelo" maxlength="60" autocomplete="off"'), '<span id="dfipe">Escolha a marca e veja os modelos</span>')}</div><datalist id="l-marca"></datalist><datalist id="l-modelo"></datalist>${cp('Tipo', selec('tipo', opt(Object.entries(R.TIPOS).map(([c, t]) => [c, c + ' ' + t[0]]), x.tipo || 'P-2')))}
       <div class="tri">${cp('Ano', inp('ano', x.ano, numero))}${cp('Combustível', selec('comb', opt(Object.values(R.COMB).map(c => [c, c]), x.comb || 'Flex')))}${cp('CNH', selec('cnh', opt(['A', 'B', 'C', 'D', 'E'].map(c => [c, c]), x.cnh || 'B')))}</div>
       <div class="tri">${cp('Lugares', inp('lot', x.lot ?? 5, numero))}${cp('Tanque', inp('tanq', x.tanq ?? 50, numero), 'litros')}${cp('Consumo', inp('ref', x.ref != null ? R.num(x.ref, 1) : '11,0', decimal), 'km por litro')}</div>
@@ -262,13 +263,23 @@ FOLHAS.vtr = {
   }
 };
 /* Marcas e modelos da tabela FIPE, pela API gratuita de github.com/deividfortuna/fipe (500 consultas por dia, sem chave).
-   Só sugere: sem internet ou sem a API, a pessoa digita. Só vai para fora o código da marca, nunca a placa nem o registro. */
+   Só sugere: sem internet ou sem a API, a pessoa digita. A sugestão manda só o código da marca; a placa só sai no botão Buscar dados pela placa. */
 const Fipe = {
   memo: {}, vez: 0,
   classe: t => /^P-(8|9|10|16)$/.test(t) ? 'motorcycles' : R.TIPOS[t] && /[CDE]/.test(R.TIPOS[t][1]) && t !== 'P-14' ? 'trucks' : 'cars',
   pega(c) {
     const le = async u => { const r = await fetch(u, { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }), l = r.ok ? await r.json() : null; if (!Array.isArray(l)) throw new Error('fipe'); return l; };
     return this.memo[c] = this.memo[c] || le('https://fipe.parallelum.com.br/api/v2/' + c).catch(() => le('/fipe/' + c)).catch(() => { delete this.memo[c]; return []; });
+  },
+  /* consulta por placa, em fase de teste no serviço: 5 por mês sem chave. Só quando a pessoa toca no botão */
+  async placa(p) {
+    let r; try { r = await fetch('https://fipe.parallelum.com.br/api/v2/plates/' + p, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined }); } catch { throw new Error('O serviço de placas não respondeu. Preencha à mão ou tente mais tarde.'); }
+    if (r.status === 429) throw new Error('As consultas grátis deste mês acabaram. Preencha à mão.');
+    if (r.status === 404 || r.status === 400) throw new Error('Placa não encontrada nessa base. Viatura oficial pode não aparecer. Preencha à mão.');
+    const d = r.ok ? await r.json().catch(() => null) : null; if (!d || !(d.brand || d.model)) throw new Error('O serviço de placas está fora do ar. Preencha à mão ou tente mais tarde.');
+    const c = R.norma(d.fuel), t = s => String(s || '').trim(), resta = r.headers.get('X-Plate-Quota-Remaining');
+    return { marca: this.nome(t(d.brand)), modelo: t(d.model), ano: (/(19|20)\d{2}/.exec(t(d.year)) || [''])[0], cor: t(d.color), resta,
+      comb: /eletric/.test(c) ? 'Elétrico' : /diesel/.test(c) ? 'Diesel' : /flex|(alcool|etanol).*gasol|gasol.*(alcool|etanol)/.test(c) ? 'Flex' : /gasol/.test(c) ? 'Gasolina' : /alcool|etanol/.test(c) ? 'Etanol' : '' };
   },
   nome: n => ({ 'GM - Chevrolet': 'Chevrolet', 'VW - VolksWagen': 'Volkswagen', 'Kia Motors': 'Kia' })[n] || (/^[A-Z-]{5,}$/.test(n) ? n.toLowerCase().replace(/(^|-)[a-z]/g, x => x.toUpperCase()) : n),
   apelido: m => ({ vw: 'volkswagen', gm: 'chevrolet', mb: 'mercedes benz', mercedes: 'mercedes benz' })[m] || m,
@@ -285,6 +296,17 @@ const Fipe = {
     poe('#l-modelo', l.map(x => String(x.name).replace(/\s+/g, ' ').trim())); diz(l.length ? R.plural(l.length, 'modelo') + ' na tabela FIPE' : 'Digite o modelo');
   }
 };
+ACOES.buscaPlaca = b => roda(async () => {
+  const f = b.form, p = f.placa.value.toUpperCase().replace(/[^A-Z0-9]/g, ''), diz = $('#dplaca');
+  if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(p)) throw new Error('Digite a placa: 3 letras e 4 números, ou no modelo Mercosul.');
+  diz.textContent = 'Buscando…';
+  let d; try { d = await Fipe.placa(p); } catch (e) { if (f.isConnected) diz.textContent = e.message; throw e; }
+  if (!f.isConnected) return null;
+  for (const [c, v] of [['marca', d.marca.slice(0, 30)], ['modelo', d.modelo.slice(0, 60)], ['ano', d.ano], ['comb', d.comb]]) if (v) f.elements[c].value = v;
+  Fipe.sugere(f);
+  diz.textContent = `Achei: ${[d.marca, d.modelo, d.ano, d.cor].filter(Boolean).join(', ')}. Confira antes de guardar.${d.resta ? ' Consultas grátis que restam no mês: ' + d.resta + '.' : ''}`;
+  return null;
+}, b);
 FOLHAS.mot = {
   monta(id) {
     const m = B.mot[id] || { cred: true };
