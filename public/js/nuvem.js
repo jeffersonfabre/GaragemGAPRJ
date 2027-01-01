@@ -139,7 +139,7 @@ window.Nuvem = {
   },
   sai: () => sb.auth.signOut({ scope: 'local' }).catch(() => {}),
   aoSair: f => sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && !calado) setTimeout(f); }),
-  novaSenha: async s => login(await sb.auth.updateUser({ password: s, data: { trocar_senha: false } })),
+  novaSenha: async s => { const r = login(await sb.auth.updateUser({ password: s, data: { trocar_senha: false } })); await sb.rpc('gar_anota_senha').then(() => {}, () => {}); return r; },
   google: async () => login(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/', queryParams: { prompt: 'select_account' } } })),
   /* O Supabase só devolve a pessoa para endereço liberado no painel dele. Um código inválido não entra em conta nenhuma,
      mas mostra para onde ele devolveria: se for para cá, o botão do Google funciona. */
@@ -164,6 +164,17 @@ window.Nuvem = {
   },
   desliga() { clearTimeout(relogio); if (canal) sb.removeChannel(canal); canal = null; noAr = caiu = false; marca = 0; memoria.clear(); buscas.clear(); ouvintes.clear(); },
   db: () => db,
+
+  /* ---------- registro de alterações (o banco só entrega ao administrador) ---------- */
+  async historico({ quem, tipo, dia, rotina, abaixo, max }) {
+    let q = sb.from('gar_historico').select('id,quando,quem,quem_nome,acao,colecao,registro,nome,antes,depois,rotina').order('id', { ascending: false }).limit(max);
+    if (quem) q = q.eq('quem', quem);
+    if (tipo) q = tipo === 'mov' || tipo === 'ab' ? q.like('colecao', tipo + '/%') : q.eq('colecao', tipo);
+    if (dia) { const d = new Date(dia + 'T00:00'), f = new Date(d); f.setDate(f.getDate() + 1); q = q.gte('quando', d.toISOString()).lt('quando', f.toISOString()); }
+    if (!rotina) q = q.eq('rotina', false);
+    if (abaixo) q = q.lt('id', abaixo);
+    try { return certo(await q).data; } catch { throw new Error('Não consegui buscar o registro. Confira a internet e tente de novo.'); }
+  },
 
   /* ---------- acessos (só o administrador) ---------- */
   equipe: () => tabela(t => t.select('email,nome,papel,celular').order('nome')),

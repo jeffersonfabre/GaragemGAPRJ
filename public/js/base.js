@@ -1,6 +1,6 @@
 /* Peças usadas por todas as telas: desenho sem piscar, janela, avisos, navegação. */
 'use strict';
-const VERSAO = '1.7.5', NOME = 'GaragemGAPRJ';
+const VERSAO = '1.8.0', NOME = 'GaragemGAPRJ';
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -59,7 +59,7 @@ function plantao() {
   return `<button class="plantao" data-a="folha:turno">${t ? `<span class="av">${h(iniciais(t.nome))}</span><span><small>Graduado de dia</small>${h(t.nome)}</span>${t.oficial ? `<span class="of"><small>Oficial de dia</small>${h(t.oficial)}</span>` : ''}` : `<span class="av">${ic('pessoa')}</span><span><small>Ninguém de serviço</small>Assumir agora</span>`}</button>`;
 }
 function desenha() {
-  const pronto = B.modo !== 'abrindo', atual = tela === 'ficha' ? 'viaturas' : tela, n = pronto ? esperando() : {}, a = agora();
+  const pronto = B.modo !== 'abrindo', atual = { ficha: 'viaturas', registros: 'ajustes' }[tela] || tela, n = pronto ? esperando() : {}, a = agora();
   const item = ([id, nome, i]) => `<a href="#${id}"${id === atual ? ' aria-current="page"' : ''}>${ic(i)}<span>${nome}</span>${n[id] ? `<span class="nb" aria-label="${n[id]} esperando">${n[id]}</span>` : ''}</a>`;
   const marca = `<a class="marca" href="#quadro" aria-label="${NOME}, ir para o quadro"><span class="simbolo">${simbolo}</span><span class="nome">${NOME}<small>Controle de viaturas</small></span></a>`;
   document.body.classList.toggle('sover', !!B.leitura);

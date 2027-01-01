@@ -12,7 +12,7 @@ Demonstração, com viaturas inventadas e sem login: https://garagemgaprj.vercel
 | --- | --- |
 | Graduado de dia | Entrega e recebe as chaves, registra pedidos, oficina, combustível e multas |
 | Oficial de dia | Faz o mesmo e decide os pedidos |
-| Administrador | Faz tudo, muda os ajustes e cria os acessos |
+| Administrador | Faz tudo, muda os ajustes, cria os acessos e vê o registro de alterações |
 
 Cada saída gera uma ficha em PDF, refeita a partir do registro sempre que alguém pede. Em Relatórios há a **Ficha em branco**, para preencher à mão quando faltar internet.
 

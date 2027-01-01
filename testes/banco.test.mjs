@@ -100,15 +100,22 @@ test('a mesma viatura ou o mesmo motorista não sai duas vezes', async () => {
   await como(GRAD, () => lote([{ c: 'mov/2027-01', id: 's5', d: s('v1', 'm1') }]));
   await como(GRAD, () => lote([{ c: 'mov/2027-01', id: 's5', d: s('v1', 'm1', 40) }, { c: 'mov/2027-01', id: 's6', d: s('v1', 'm1') }]));
 });
-test('histórico guarda correção e exclusão, não o vai e vem do dia', async () => {
+test('histórico guarda tudo, com antes e depois, e marca o que é consequência da saída', async () => {
   const conta = () => como(ADMIN, () => q('select count(*)::int n from public.gar_historico')).then(r => r[0].n), antes = await conta();
   await como(GRAD, () => grava('viaturas', 'v1', { reg: '19BP001', g: 1, km: 99, mov: { id: 's6' }, cb: 3 }));
   await como(GRAD, () => grava('mov/2027-01', 's6', { vtr: 'v1', mot: 'm1', kmS: 10, kmR: 50 }));
-  assert.equal(await conta(), antes);
+  const novas = await como(ADMIN, () => q('select colecao, acao, rotina, depois from public.gar_historico order by id desc limit 2'));
+  assert.equal(await conta(), antes + 2);
+  assert.deepEqual(novas.map(x => [x.colecao, x.acao, x.rotina]), [['mov/2027-01', 'alterou', false], ['viaturas', 'alterou', true]]);
   await como(GRAD, () => grava('mov/2027-01', 's6', { vtr: 'v1', mot: 'm1', kmS: 10, kmR: 55 }));
   await como(ADMIN, () => grava('mov/2027-01', 's6', null));
-  const h = await como(ADMIN, () => q('select quem, acao, antes from public.gar_historico order by id desc limit 2'));
+  const h = await como(ADMIN, () => q('select quem, quem_nome, acao, antes, depois from public.gar_historico order by id desc limit 2'));
   assert.deepEqual(h.map(x => [x.quem, x.acao, x.antes.kmR]), [[ADMIN, 'apagou', 55], [GRAD, 'alterou', 50]]);
+  assert.deepEqual([h[1].quem_nome, h[1].antes, h[1].depois, h[0].depois], ['3S Grad', { kmR: 50 }, { kmR: 55 }, null], 'na alteração, só o que mudou');
+  await como(GRAD, () => grava('motoristas', 'm9', { posto: '3S', guerra: 'Lima', val: '' }));
+  await como(GRAD, () => grava('motoristas', 'm9', { posto: '3S', guerra: 'Lima', val: '' }));
+  const [c] = await como(ADMIN, () => q('select acao, nome, antes from public.gar_historico order by id desc limit 1'));
+  assert.deepEqual([c.acao, c.nome, c.antes, await conta()], ['criou', '3S Lima', null, antes + 5], 'gravar igual não anota');
   assert.deepEqual(await como(GRAD, () => q('select * from public.gar_historico')), [], 'só o administrador lê');
 });
 test('reserva: só um por vez, renova a própria e vence sozinha', async () => {
@@ -127,6 +134,19 @@ test('administrador cuida dos acessos, e a garagem não fica sem um', async () =
   await nega(como(ADMIN, () => q("insert into public.gar_membros (email, nome) values ('Maiuscula@G.com', 'M')")), /check/);
   await db.exec("insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000001', '3s.a@garagemgaprj.invalid'); set role service_role; insert into public.gar_membros (email, nome, user_id) values ('3s.a@garagemgaprj.invalid', '3S A', '00000000-0000-4000-8000-000000000001'); reset role; delete from auth.users");
   assert.equal((await como('3s.a@garagemgaprj.invalid', () => q('select public.gar_papel() p')))[0].p, null, 'conta apagada leva o acesso junto');
+});
+test('histórico dos acessos: quem mudou, sem senha, e ninguém falsifica nem apaga', async () => {
+  const ult = n => como(ADMIN, () => q('select quem, acao, registro, antes, depois from public.gar_historico order by id desc limit ' + n));
+  await como(ADMIN, () => q("update public.gar_membros set papel = 'graduado' where email = $1", [OFIC]));
+  await como(ADMIN, () => q("update public.gar_membros set papel = 'oficial' where email = $1", [OFIC]));
+  assert.deepEqual((await ult(1))[0], { quem: ADMIN, acao: 'alterou', registro: OFIC, antes: { papel: 'graduado' }, depois: { papel: 'oficial' } });
+  const serv = async f => { await db.exec(`begin; select set_config('request.headers', '{"x-gar-quem":"${ADMIN}"}', true), set_config('request.jwt.claims', '{"role":"service_role"}', true); set local role service_role`); await f(); await db.exec('commit'); };
+  await serv(() => q("insert into public.gar_membros (email, nome) values ('s@g.com', 'S')")); await serv(() => q("select public.gar_anota_senha('s@g.com')")); await serv(() => q("delete from public.gar_membros where email = 's@g.com'"));
+  assert.deepEqual((await ult(3)).map(x => [x.quem, x.acao, x.registro]), [[ADMIN, 'apagou', 's@g.com'], [ADMIN, 'criou_senha', 's@g.com'], [ADMIN, 'criou', 's@g.com']]);
+  await como(GRAD, async () => { await q(`select set_config('request.headers', '{"x-gar-quem":"${ADMIN}"}', true)`); await q('select public.gar_anota_senha($1)', [ADMIN]); });
+  assert.deepEqual((await ult(1)).map(x => [x.quem, x.acao, x.registro]), [[GRAD, 'trocou_senha', GRAD]], 'só anota sobre si mesmo');
+  await nega(como(FORA, () => q('select public.gar_anota_senha()')));
+  for (const s of ['delete from public.gar_historico', "update public.gar_historico set quem = 'x'", "insert into public.gar_historico (acao, colecao, registro) values ('a', 'b', 'c')", "select public.gar_escreve_historico('a', 'b', 'c', 'd', null, '{}')", 'truncate public.gar_historico']) await nega(como(ADMIN, () => q(s)));
 });
 test('recusa coleção, código e formato fora do padrão', async () => {
   for (const [c, id, d] of [['outra', 'a', {}], ['mov/2026-13', 'a', {}], ['viaturas', 'a b', {}], ['viaturas', '../x', {}], ['viaturas', 'l', []], ['viaturas', 'g', { x: 'a'.repeat(200001) }]]) await nega(como(ADMIN, () => grava(c, id, d)), /check/);

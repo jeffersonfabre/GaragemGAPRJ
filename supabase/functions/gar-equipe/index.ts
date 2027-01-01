@@ -4,6 +4,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6.9.16'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
+// O histórico precisa saber qual administrador pediu: o banco só aceita este aviso de quem tem a chave de serviço.
+const emNomeDe = (quem: string) => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { 'x-gar-quem': quem } } })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const FIM = '@garagemgaprj.invalid' // domínio que não existe e que nenhum outro sistema do projeto usa
 // Quem entra com o próprio e-mail também ganha uma conta só da garagem: ana@x.com vira ana=x.com@garagemgaprj.invalid.
@@ -61,6 +63,7 @@ Deno.serve(async (req) => {
     const eu = await sb.from('gar_membros').select('papel').eq('email', user!.email!.toLowerCase()).maybeSingle()
     if (eu.error) throw eu.error
     exige(eu.data?.papel === 'admin', 'Só o administrador muda os acessos.')
+    const dele = emNomeDe(user!.email!.toLowerCase())
     const b = await req.json(), email = String(b.email || '').toLowerCase()
 
     if (b.acao === 'criar') {
@@ -76,7 +79,7 @@ Deno.serve(async (req) => {
       exige(['graduado', 'oficial', 'admin'].includes(papel), 'Escolha o perfil.')
       const senha = provisoria(), r = await sb.auth.admin.createUser({ email: interno(usuario), password: senha, email_confirm: true, user_metadata: { nome, trocar_senha: true } })
       if (r.error) throw /already|exists/i.test(r.error.message + r.error.code) ? new Erro('Já existe um acesso com esse usuário. Escolha outro.') : r.error
-      const m = await sb.from('gar_membros').insert({ email: interno(usuario), nome, papel, celular, user_id: r.data.user.id, criado_por: user!.email!.toLowerCase() })
+      const m = await dele.from('gar_membros').insert({ email: interno(usuario), nome, papel, celular, user_id: r.data.user.id, criado_por: user!.email!.toLowerCase() })
       if (m.error) { await sb.auth.admin.deleteUser(r.data.user.id); throw m.error }
       return resp({ usuario, senha, ...await avisa(usuario, nome, senha) })
     }
@@ -89,12 +92,14 @@ Deno.serve(async (req) => {
       exige(p.data, 'Este acesso não existe mais.')
       const senha = provisoria(), r = await sb.auth.admin.createUser({ email: interno(email), password: senha, email_confirm: true, user_metadata: { nome: p.data!.nome, trocar_senha: true } })
       if (r.error) throw /already|exists/i.test(r.error.message + r.error.code) ? new Erro('Já existe um acesso com esse e-mail.') : r.error
-      const m = await sb.from('gar_membros').update({ email: interno(email), user_id: r.data.user.id }).eq('email', email).select('email')
+      const m = await dele.from('gar_membros').update({ email: interno(email), user_id: r.data.user.id }).eq('email', email).select('email')
       if (m.error || !m.data.length) { await sb.auth.admin.deleteUser(r.data.user.id); throw m.error || new Erro('Este acesso não existe mais.') }
       return resp({ usuario: email, senha, ...await avisa(email, p.data!.nome, senha) })
     }
     if (b.acao === 'senha') {
       const id = await daCasa(email); exige(id, 'Este acesso não foi criado pela garagem.')
+      const h = await dele.rpc('gar_anota_senha', { p_email: email }) // antes de trocar: sem anotação, não troca
+      if (h.error) throw h.error
       const senha = provisoria(), r = await sb.auth.admin.updateUserById(id!, { password: senha, user_metadata: { trocar_senha: true } })
       if (r.error) throw r.error
       const p = await sb.from('gar_membros').select('nome').eq('email', email).maybeSingle()
@@ -103,8 +108,13 @@ Deno.serve(async (req) => {
     if (b.acao === 'remover') {
       exige(email !== user!.email!.toLowerCase(), 'Você não pode tirar o seu próprio acesso.')
       const id = await daCasa(email)
-      const r = id ? await sb.auth.admin.deleteUser(id) : await sb.from('gar_membros').delete().eq('email', email) // apagar a conta leva o acesso junto
+      // Primeiro o acesso, para o histórico saber quem tirou; depois a conta. Se a conta não sair, o acesso volta.
+      const r = await dele.from('gar_membros').delete().eq('email', email).select()
       if (r.error) throw r.error
+      if (id) {
+        const c = await sb.auth.admin.deleteUser(id)
+        if (c.error) { if (r.data[0]) await dele.from('gar_membros').insert(r.data[0]); throw c.error }
+      }
       return resp({ ok: true })
     }
     throw new Erro('Ação desconhecida.')

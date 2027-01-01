@@ -62,35 +62,87 @@ end $$;
 create trigger gar_carimba before insert or update on public.gar_registros
   for each row execute function public.gar_carimba();
 
--- ---------- histórico: o que foi corrigido ou apagado, quando e por quem ----------
+-- ---------- histórico: quem mudou o quê, quando, com o valor de antes e o de depois ----------
+-- Só os gatilhos abaixo escrevem aqui. Ninguém altera nem apaga pelo site, nem o administrador. Senha nunca entra.
 create table public.gar_historico (
-  id       bigint generated always as identity primary key,
-  quando   timestamptz not null default clock_timestamp(),
-  quem     text,
-  acao     text not null,
-  colecao  text not null,
-  registro text not null,
-  antes    jsonb not null
+  id        bigint generated always as identity primary key,
+  quando    timestamptz not null default clock_timestamp(),
+  quem      text,                          -- com que conta
+  quem_nome text,                          -- o nome que a pessoa tinha no dia
+  acao      text not null,                 -- criou, alterou, apagou, criou_senha, trocou_senha
+  colecao   text not null,
+  registro  text not null,
+  nome      text,                          -- como a pessoa reconhece o registro: 19BP001, Pedido 004/2027
+  antes     jsonb,                         -- na alteração, só os campos que mudaram
+  depois    jsonb,
+  rotina    boolean not null default false -- consequência de outra anotação: a viatura que sai muda junto com a saída
 );
+create index gar_historico_quem on public.gar_historico (quem, id desc);
 create index gar_historico_quando on public.gar_historico (quando desc);
+
+-- De dois registros, só os campos diferentes: {"antes": ..., "depois": ...}
+create function public.gar_diferenca(p_antes jsonb, p_depois jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_build_object(
+    'antes',  coalesce((select jsonb_object_agg(k, v) from jsonb_each(p_antes) x (k, v) where v is distinct from p_depois -> k), '{}'),
+    'depois', coalesce((select jsonb_object_agg(k, v) from jsonb_each(p_depois) x (k, v) where v is distinct from p_antes -> k), '{}'))
+$$;
+create function public.gar_escreve_historico(p_quem text, p_colecao text, p_registro text, p_nome text, p_antes jsonb, p_depois jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_dif jsonb; v_chaves text[]; v_acao text := case when p_antes is null then 'criou' when p_depois is null then 'apagou' else 'alterou' end;
+begin
+  if p_antes is not distinct from p_depois then return; end if;
+  if v_acao = 'alterou' then
+    v_dif := public.gar_diferenca(p_antes, p_depois); p_antes := v_dif -> 'antes'; p_depois := v_dif -> 'depois';
+    select array_agg(k) into v_chaves from jsonb_object_keys(p_antes || p_depois) k;
+  end if;
+  insert into public.gar_historico (quem, quem_nome, acao, colecao, registro, nome, antes, depois, rotina)
+  values (p_quem, (select m.nome from public.gar_membros m where m.email = p_quem), v_acao, p_colecao, p_registro, p_nome, p_antes, p_depois,
+    coalesce((p_colecao = 'viaturas' and 'mov' = any (v_chaves) and v_chaves <@ array['mov', 'km', 'cb']) or (p_colecao = 'cfg' and v_chaves <@ array['seq']), false));
+end $$;
 
 create function public.gar_anota() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
-  rotina constant text[] := array['mov', 'km', 'cb', 'cheio', 'turno', 'seq'];
+  v_antes jsonb := case when tg_op = 'UPDATE' then old.dados end; d jsonb := coalesce(new.dados, v_antes);
 begin
-  if old.dados is null then return null; end if;
-  if new.dados is not null then
-    -- o vai e vem do dia não entra: chave que sai e volta, hodômetro, tanque, troca de serviço
-    if old.colecao like 'mov/%' and (old.dados ->> 'kmR') is null then return null; end if;
-    if (old.dados - rotina) = (new.dados - rotina) then return null; end if;
-  end if;
-  insert into public.gar_historico (quem, acao, colecao, registro, antes)
-  values (new.atualizado_por, case when new.dados is null then 'apagou' else 'alterou' end, old.colecao, old.id, old.dados);
+  perform public.gar_escreve_historico(new.atualizado_por, new.colecao, new.id,
+    coalesce(d ->> 'reg', 'Pedido ' || (d ->> 'num'), nullif(concat_ws(' ', nullif(d ->> 'posto', ''), d ->> 'guerra'), ''), d ->> 'nome'), v_antes, new.dados);
   return null;
 end $$;
-create trigger gar_anota after update on public.gar_registros
+create trigger gar_anota after insert or update on public.gar_registros
   for each row execute function public.gar_anota();
+
+-- Quem está pedindo. A função gar-equipe usa a chave de serviço e diz em nome de quem; de qualquer outro, vale a própria sessão.
+create function public.gar_quem() returns text
+language sql stable set search_path = '' as $$
+  select lower(case when current_setting('role', true) = 'service_role'
+    then nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-gar-quem' else auth.jwt() ->> 'email' end)
+$$;
+create function public.gar_anota_acesso() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_antes jsonb; v_depois jsonb;
+begin
+  if tg_op <> 'INSERT' then v_antes := jsonb_build_object('email', old.email, 'nome', old.nome, 'papel', old.papel, 'cel', old.celular); end if;
+  if tg_op <> 'DELETE' then v_depois := jsonb_build_object('email', new.email, 'nome', new.nome, 'papel', new.papel, 'cel', new.celular); end if;
+  perform public.gar_escreve_historico(public.gar_quem(), 'acessos', coalesce(v_depois, v_antes) ->> 'email', coalesce(v_depois, v_antes) ->> 'nome', v_antes, v_depois);
+  return null;
+end $$;
+create trigger gar_anota_acesso after insert or update or delete on public.gar_membros
+  for each row execute function public.gar_anota_acesso();
+
+-- Anota que houve senha nova, sem a senha. Pelo site, a pessoa só anota sobre si mesma.
+create function public.gar_anota_senha(p_email text default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_quem text := public.gar_quem(); v_servico boolean := current_setting('role', true) = 'service_role'; v_alvo text := case when v_servico then p_email else v_quem end;
+begin
+  if not v_servico and public.gar_papel() is null then raise exception 'O seu acesso não foi liberado nesta garagem.' using errcode = '42501'; end if;
+  insert into public.gar_historico (quem, quem_nome, acao, colecao, registro, nome)
+  values (v_quem, (select m.nome from public.gar_membros m where m.email = v_quem), case when v_servico then 'criou_senha' else 'trocou_senha' end, 'acessos', v_alvo, (select m.nome from public.gar_membros m where m.email = v_alvo));
+end $$;
 
 -- ---------- gravar: a única porta de escrita ----------
 -- O que cada perfil não pode, conferido no banco (a tela também esconde).
@@ -173,8 +225,9 @@ revoke all on public.gar_membros, public.gar_registros, public.gar_historico, pu
 revoke all on sequence public.gar_versao from public, anon, authenticated;
 grant select, delete, insert (email, nome, papel, celular), update (nome, papel, celular) on public.gar_membros to authenticated;
 grant select on public.gar_registros, public.gar_historico to authenticated;
-revoke all on function public.gar_papel(), public.gar_impede(text, text, text, jsonb), public.gar_gravar(jsonb), public.gar_reservar(text, text, integer), public.gar_carimba(), public.gar_anota(), public.gar_sempre_um_admin() from public, anon, authenticated;
+revoke all on function public.gar_papel(), public.gar_impede(text, text, text, jsonb), public.gar_gravar(jsonb), public.gar_reservar(text, text, integer), public.gar_carimba(), public.gar_anota(), public.gar_sempre_um_admin(), public.gar_diferenca(jsonb, jsonb), public.gar_escreve_historico(text, text, text, text, jsonb, jsonb), public.gar_quem(), public.gar_anota_acesso(), public.gar_anota_senha(text) from public, anon, authenticated;
 grant execute on function public.gar_papel(), public.gar_gravar(jsonb), public.gar_reservar(text, text, integer) to authenticated;
+grant execute on function public.gar_anota_senha(text) to authenticated, service_role;
 -- a função gar-equipe usa a chave de serviço
 grant select, insert, update, delete on public.gar_membros to service_role;
 
