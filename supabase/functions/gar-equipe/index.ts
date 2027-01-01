@@ -1,6 +1,7 @@
 // GaragemGAPRJ: acessos por usuário e senha, para quem entra sem e-mail.
 // Só o administrador da garagem chama. A função confere isso aqui dentro, com a sessão de quem pediu.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import nodemailer from 'npm:nodemailer@6.9.16'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
@@ -9,6 +10,20 @@ const FIM = '@garagemgaprj.invalid' // domínio que não existe e que nenhum out
 // Assim o administrador daqui cria e troca a senha sem tocar na conta que a pessoa tenha em outro sistema.
 const interno = (u: string) => u.replace('@', '=') + FIM
 const visivel = (e: string) => { const u = e.slice(0, -FIM.length), i = u.lastIndexOf('='); return i < 0 ? u : u.slice(0, i) + '@' + u.slice(i + 1) }
+// E-mail automático, de graça, por uma conta do Gmail: os segredos GAR_EMAIL e GAR_EMAIL_SENHA (senha de app) ficam no painel do Supabase.
+// Sem eles, não envia nada e o site oferece o botão. Nunca derruba a criação da senha.
+async function avisa(para: string, nome: string, senha: string) {
+  const user = Deno.env.get('GAR_EMAIL')?.trim(), pass = Deno.env.get('GAR_EMAIL_SENHA')?.replace(/\s/g, '')
+  if (!user || !pass || !para.includes('@')) return {}
+  try {
+    const t = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass }, connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000 })
+    await t.sendMail({
+      from: { name: 'GaragemGAPRJ', address: user }, to: { name: '', address: para }, subject: 'Seu acesso ao GaragemGAPRJ',
+      text: `${nome}, este é o seu acesso ao GaragemGAPRJ, o controle de viaturas do GAP-RJ.\n\nEndereço: https://garagemgaprj.vercel.app\nUsuário: ${para}\nSenha provisória: ${senha}\n\nNa primeira entrada, o site pede para você criar a sua senha. Depois, para trocar, toque nas suas iniciais, no alto da tela, e em Trocar a senha.`
+    })
+    return { email: 'enviado' }
+  } catch (e) { console.error('gar-equipe email', (e as any)?.code || (e as any)?.message); return { email: 'falhou' } }
+}
 class Erro extends Error {}
 const exige = (ok: unknown, m: string) => { if (!ok) throw new Erro(m) }
 
@@ -42,7 +57,7 @@ Deno.serve(async (req) => {
     const b = await req.json(), email = String(b.email || '').toLowerCase()
 
     if (b.acao === 'criar') {
-      const usuario = String(b.usuario || '').trim().toLowerCase(), nome = String(b.nome || '').trim(), papel = String(b.papel || '')
+      const usuario = String(b.usuario || '').trim().toLowerCase(), nome = String(b.nome || '').trim(), papel = String(b.papel || ''), celular = String(b.celular || '') || null
       if (usuario.includes('@')) {
         exige(usuario.length <= 200 && /^[a-z0-9][a-z0-9._+-]*@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(usuario) && !usuario.endsWith('.invalid'), 'Confira o e-mail.')
         const ja = await sb.from('gar_membros').select('email').eq('email', usuario).maybeSingle()
@@ -50,12 +65,13 @@ Deno.serve(async (req) => {
         exige(!ja.data, 'Este e-mail já está incluído. Toque no nome da pessoa, em Acessos, e crie a senha provisória.')
       } else exige(/^[a-z0-9][a-z0-9._-]{2,29}$/.test(usuario) && !/[._-]$|[._-]{2}/.test(usuario), 'O usuário precisa ter de 3 a 30 letras ou números, sem espaço. Pode usar ponto e traço no meio.')
       exige(nome.length >= 1 && nome.length <= 80, 'Informe o nome.')
+      exige(!celular || /^[1-9]{2}9[0-9]{8}$/.test(celular), 'Confira o celular.')
       exige(['graduado', 'oficial', 'admin'].includes(papel), 'Escolha o perfil.')
       const senha = provisoria(), r = await sb.auth.admin.createUser({ email: interno(usuario), password: senha, email_confirm: true, user_metadata: { nome, trocar_senha: true } })
       if (r.error) throw /already|exists/i.test(r.error.message + r.error.code) ? new Erro('Já existe um acesso com esse usuário. Escolha outro.') : r.error
-      const m = await sb.from('gar_membros').insert({ email: interno(usuario), nome, papel, user_id: r.data.user.id, criado_por: user!.email!.toLowerCase() })
+      const m = await sb.from('gar_membros').insert({ email: interno(usuario), nome, papel, celular, user_id: r.data.user.id, criado_por: user!.email!.toLowerCase() })
       if (m.error) { await sb.auth.admin.deleteUser(r.data.user.id); throw m.error }
-      return resp({ usuario, senha })
+      return resp({ usuario, senha, ...await avisa(usuario, nome, senha) })
     }
     // Pessoa incluída pelo e-mail, que entraria com a conta própria: passa a entrar com o mesmo e-mail e uma senha só da garagem.
     if (b.acao === 'converter') {
@@ -68,13 +84,14 @@ Deno.serve(async (req) => {
       if (r.error) throw /already|exists/i.test(r.error.message + r.error.code) ? new Erro('Já existe um acesso com esse e-mail.') : r.error
       const m = await sb.from('gar_membros').update({ email: interno(email), user_id: r.data.user.id }).eq('email', email).select('email')
       if (m.error || !m.data.length) { await sb.auth.admin.deleteUser(r.data.user.id); throw m.error || new Erro('Este acesso não existe mais.') }
-      return resp({ usuario: email, senha })
+      return resp({ usuario: email, senha, ...await avisa(email, p.data!.nome, senha) })
     }
     if (b.acao === 'senha') {
       const id = await daCasa(email); exige(id, 'Este acesso não foi criado pela garagem.')
       const senha = provisoria(), r = await sb.auth.admin.updateUserById(id!, { password: senha, user_metadata: { trocar_senha: true } })
       if (r.error) throw r.error
-      return resp({ usuario: visivel(email), senha })
+      const p = await sb.from('gar_membros').select('nome').eq('email', email).maybeSingle()
+      return resp({ usuario: visivel(email), senha, ...await avisa(visivel(email), p.data?.nome || '', senha) })
     }
     if (b.acao === 'remover') {
       exige(email !== user!.email!.toLowerCase(), 'Você não pode tirar o seu próprio acesso.')

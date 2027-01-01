@@ -10,6 +10,7 @@ create table public.gar_membros (
   email      text primary key check (length(email) <= 254 and email = lower(btrim(email)) and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
   nome       text not null check (length(btrim(nome)) between 1 and 80),
   papel      text not null default 'graduado' check (papel in ('graduado', 'oficial', 'admin')),
+  celular    text check (celular ~ '^[1-9]{2}9[0-9]{8}$'), -- DDD e número, para o WhatsApp com a senha provisória
   user_id    uuid unique references auth.users (id) on delete cascade, -- só de quem entra com usuário e senha criados pela garagem
   criado_em  timestamptz not null default now(),
   criado_por text default lower(auth.jwt() ->> 'email')
@@ -170,7 +171,7 @@ create policy gar_historico_ve   on public.gar_historico for select to authentic
 
 revoke all on public.gar_membros, public.gar_registros, public.gar_historico, public.gar_reservas from public, anon, authenticated;
 revoke all on sequence public.gar_versao from public, anon, authenticated;
-grant select, delete, insert (email, nome, papel), update (nome, papel) on public.gar_membros to authenticated;
+grant select, delete, insert (email, nome, papel, celular), update (nome, papel, celular) on public.gar_membros to authenticated;
 grant select on public.gar_registros, public.gar_historico to authenticated;
 revoke all on function public.gar_papel(), public.gar_impede(text, text, text, jsonb), public.gar_gravar(jsonb), public.gar_reservar(text, text, integer), public.gar_carimba(), public.gar_anota(), public.gar_sempre_um_admin() from public, anon, authenticated;
 grant execute on function public.gar_papel(), public.gar_gravar(jsonb), public.gar_reservar(text, text, integer) to authenticated;

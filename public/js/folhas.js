@@ -24,7 +24,7 @@ FOLHAS.rapida = {
     const a = agora(), hj = a.slice(0, 10), m = v.mov, r = R.piorRevisao(v, hj, B.cfg), c = R.statusDoc(v.crlv, hj, B.cfg.avisoDoc), res = reservaDe(id, a), avs = avariasDe(id);
     const b = (x, t, k = 'v') => `<button type="button" class="b ${k} grava" data-a="${x}">${t}</button>`;
     const estado = v.estado === 'baixada' ? `<div class="cartaz"><span>${pilula(v)} há ${R.duracao(R.minEntre(v.baixa.desde, a))}</span><span class="reg">${h(v.baixa.motivo)}</span><span>${h(v.baixa.oficina || 'Oficina não informada')}${v.baixa.prev ? ', previsão ' + R.dBR(v.baixa.prev) : ''}</span></div>`
-      : m ? `<div class="cartaz"><span>${pilula(v)}</span><span class="reg">${h(m.motNome)}, ${h(m.dest)}</span><span>${m.miss ? h(m.miss) + '. ' : ''}Saiu ${R.quando(m.saida, a)} com ${R.num(m.kmS)} km, volta ${R.quando(m.prev, a)}${atrasada(v, a) ? ` <span class="al3">(${R.duracao(R.minEntre(m.prev, a))} de atraso)</span>` : ''}</span></div>`
+      : m ? `<div class="cartaz"><span>${pilula(v)}</span><span class="reg">${h(m.motNome)}, ${h(m.dest)}</span><span>${m.miss ? h(m.miss) + '. ' : ''}Saiu ${R.quando(m.saida, a)} com ${R.num(m.kmS)} km, volta ${R.quando(m.prev, a)}${atrasada(v, a) ? ` <span class="al3">(${R.duracao(R.minEntre(m.prev, a))} de atraso)</span>` : ''}</span>${ligaCel((B.mot[m.mot] || {}).cel, 'Ligar para ')}</div>`
       : res ? `<div class="cartaz"><span><span class="pil rua">${ic('agenda')}Reservada</span></span><span class="reg">${R.quando(res.ida, a)}, ${h(res.dest)}</span><span>${h(R.nomeMot(B.mot[res.mot]))}, pedido ${res.num}</span></div>` : '';
     const acao = v.estado === 'baixada' ? b('folha:servico:' + id, 'Liberar viatura', '') : m ? b('folha:retorno:' + id, 'Registrar retorno', '') + `<button type="button" class="b v" data-a="folha:pdf:${m.mes}.${m.id}">${ic('texto')}Ficha em PDF</button>` : res ? b('folha:saida:ped-' + res.id, 'Dar saída do pedido', '') + b('folha:saida:' + id, 'Outra saída') : b('folha:saida:' + id, ic('chave') + 'Registrar saída', '');
     return {
@@ -239,7 +239,7 @@ FOLHAS.vtr = {
     return {
       titulo: v ? 'Editar viatura' : 'Nova viatura', sub: 'Vaga ' + g, carro: v, botao: 'Guardar', antes: v ? `<button type="button" class="b p" data-a="retira:${v.id}">Tirar da carga</button>` : '',
       corpo: `<div class="par">${cp('REG FAB', inp('reg', x.reg, 'maxlength="10" autocapitalize="characters"'), '<span id="lido">Exemplo: 19BP042</span>')}${cp('Placa', inp('placa', x.placa, 'maxlength="8" autocapitalize="characters"'))}</div>
-      <div class="par">${cp('Marca', inp('marca', x.marca, 'maxlength="30"'))}${cp('Modelo', inp('modelo', x.modelo, 'maxlength="30"'))}</div>${cp('Tipo', selec('tipo', opt(Object.entries(R.TIPOS).map(([c, t]) => [c, c + ' ' + t[0]]), x.tipo || 'P-2')))}
+      <div class="par">${cp('Marca', inp('marca', x.marca, 'list="l-marca" maxlength="30" autocomplete="off"'))}${cp('Modelo', inp('modelo', x.modelo, 'list="l-modelo" maxlength="60" autocomplete="off"'), '<span id="dfipe">Escolha a marca e veja os modelos</span>')}</div><datalist id="l-marca"></datalist><datalist id="l-modelo"></datalist>${cp('Tipo', selec('tipo', opt(Object.entries(R.TIPOS).map(([c, t]) => [c, c + ' ' + t[0]]), x.tipo || 'P-2')))}
       <div class="tri">${cp('Ano', inp('ano', x.ano, numero))}${cp('Combustível', selec('comb', opt(Object.values(R.COMB).map(c => [c, c]), x.comb || 'Flex')))}${cp('CNH', selec('cnh', opt(['A', 'B', 'C', 'D', 'E'].map(c => [c, c]), x.cnh || 'B')))}</div>
       <div class="tri">${cp('Lugares', inp('lot', x.lot ?? 5, numero))}${cp('Tanque', inp('tanq', x.tanq ?? 50, numero), 'litros')}${cp('Consumo', inp('ref', x.ref != null ? R.num(x.ref, 1) : '11,0', decimal), 'km por litro')}</div>
       <div class="par">${cp('Hodômetro', inp('km', x.km ?? '', numero))}${cp('Licenciamento até', inp('crlv', x.crlv, 'type="date"'))}</div><div class="par">${cp('Vaga', inp('g', g, numero))}${cp('Seção', inp('secao', x.secao, 'list="l-sec" maxlength="40"'), 'Se for exclusiva')}</div>${lista('l-sec', secoes())}
@@ -251,6 +251,8 @@ FOLHAS.vtr = {
     $('#lido').textContent = r ? `${r.ano}, ${r.comb.toLowerCase()}, ${R.GRUPO[r.grupo].toLowerCase()}` : f.reg.value ? 'Fora do padrão do REG FAB' : 'Exemplo: 19BP042';
     if (n === 'reg' && r) { f.ano.value = r.ano; f.comb.value = r.comb; if (f.tipo.value[0] !== r.grupo) { f.tipo.value = { P: 'P-2', C: 'C-1', E: 'E-21', B: 'B' }[r.grupo]; this.tipo(f); } }
     if (n === 'tipo') this.tipo(f);
+    if (n === 'modelo') { const c = Fipe.comb(f.modelo.value); if (c && Fipe.tem(f.modelo.value)) f.comb.value = c; }
+    if (!n || ['marca', 'tipo', 'reg'].includes(n)) Fipe.sugere(f);
   },
   tipo(f) { const t = R.TIPOS[f.tipo.value]; f.cnh.value = t[1]; f.lot.value = t[2]; f.tanq.value = t[3]; f.ref.value = R.num(t[4], 1); },
   envia(f, arg) {
@@ -259,12 +261,36 @@ FOLHAS.vtr = {
     return Faz.guardaVtr({ ...(v ? { id: v.id } : {}), reg, placa: d.placa.toUpperCase().replace(/[^A-Z0-9]/g, ''), marca: d.marca.trim(), modelo: d.modelo.trim() || R.tipoNome(d.tipo), tipo: d.tipo, ano: inteiro(d.ano), comb: d.comb, cnh: d.cnh, lot: inteiro(d.lot) || 0, tanq: inteiro(d.tanq) || 0, ref: nv(d.ref) || 0, km: inteiro(d.km) || 0, crlv: d.crlv, g: inteiro(d.g) || 1, secao: d.secao.trim(), obs: d.obs.trim(), plano });
   }
 };
+/* Marcas e modelos da tabela FIPE, pela API gratuita de github.com/deividfortuna/fipe (500 consultas por dia, sem chave).
+   Só sugere: sem internet ou sem a API, a pessoa digita. Só vai para fora o código da marca, nunca a placa nem o registro. */
+const Fipe = {
+  memo: {}, vez: 0,
+  classe: t => /^P-(8|9|10|16)$/.test(t) ? 'motorcycles' : R.TIPOS[t] && /[CDE]/.test(R.TIPOS[t][1]) && t !== 'P-14' ? 'trucks' : 'cars',
+  pega(c) {
+    const le = async u => { const r = await fetch(u, { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }), l = r.ok ? await r.json() : null; if (!Array.isArray(l)) throw new Error('fipe'); return l; };
+    return this.memo[c] = this.memo[c] || le('https://fipe.parallelum.com.br/api/v2/' + c).catch(() => le('/fipe/' + c)).catch(() => { delete this.memo[c]; return []; });
+  },
+  nome: n => ({ 'GM - Chevrolet': 'Chevrolet', 'VW - VolksWagen': 'Volkswagen', 'Kia Motors': 'Kia' })[n] || (/^[A-Z-]{5,}$/.test(n) ? n.toLowerCase().replace(/(^|-)[a-z]/g, x => x.toUpperCase()) : n),
+  apelido: m => ({ vw: 'volkswagen', gm: 'chevrolet', mb: 'mercedes benz', mercedes: 'mercedes benz' })[m] || m,
+  comb: m => /\bdie(sel)?\b|diesel/i.test(m) ? 'Diesel' : /flex/i.test(m) ? 'Flex' : '',
+  tem: m => [...$('#l-modelo').options].some(o => o.value === m),
+  async sugere(f) {
+    const vez = ++this.vez, k = this.classe(f.tipo.value), vale = () => f.isConnected && vez === this.vez, poe = (id, l) => { $(id).innerHTML = l.map(x => `<option value="${h(x)}">`).join(''); };
+    const diz = t => { $('#dfipe').textContent = t; };
+    const marcas = await this.pega(k + '/brands'); if (!vale()) return;
+    poe('#l-marca', marcas.map(x => this.nome(x.name)).sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    const q = this.apelido(R.norma(f.marca.value)), m = q && marcas.find(x => R.norma(this.nome(x.name)) === q);
+    poe('#l-modelo', []); if (!m) return diz(marcas.length ? 'Escolha a marca e veja os modelos' : 'Digite o modelo');
+    const l = await this.pega(`${k}/brands/${m.code}/models`); if (!vale()) return;
+    poe('#l-modelo', l.map(x => String(x.name).replace(/\s+/g, ' ').trim())); diz(l.length ? R.plural(l.length, 'modelo') + ' na tabela FIPE' : 'Digite o modelo');
+  }
+};
 FOLHAS.mot = {
   monta(id) {
     const m = B.mot[id] || { cred: true };
-    return { titulo: m.id ? 'Editar motorista' : 'Novo motorista', botao: 'Guardar', antes: m.id ? `<button type="button" class="b p" data-a="tiraMot:${m.id}">Tirar da relação</button>` : '', corpo: `<div class="par">${cp('Posto ou graduação', inp('posto', m.posto, 'list="l-posto2" maxlength="12"'))}${cp('Nome de guerra', inp('guerra', m.guerra, 'maxlength="30"'))}</div>${lista('l-posto2', ['S2', 'S1', 'CB', '3S', '2S', '1S', 'SO', 'Asp', '2º Ten', '1º Ten', 'Cap', 'Civil'])}${cp('Nome completo', inp('nome', m.nome, 'maxlength="80"'))}<div class="par">${cp('Categoria da CNH', selec('cat', opt(['A', 'B', 'AB', 'C', 'AC', 'D', 'AD', 'E', 'AE'].map(c => [c, c]), m.cat || 'B')))}${cp('Validade', inp('val', m.val, 'type="date"'))}</div><label class="mk"><input type="checkbox" name="cred" value="1"${m.cred ? ' checked' : ''}><span><b>Autorizado a dirigir viatura</b><br><small>Sem isso, o sistema não entrega a chave</small></span></label>${cp('Publicação em boletim', inp('bi', m.bi, 'maxlength="40"'), 'Exemplo: BI 041, 02/03/2027')}` };
+    return { titulo: m.id ? 'Editar motorista' : 'Novo motorista', botao: 'Guardar', antes: m.id ? `<button type="button" class="b p" data-a="tiraMot:${m.id}">Tirar da relação</button>` : '', corpo: `<div class="par">${cp('Posto ou graduação', inp('posto', m.posto, 'list="l-posto2" maxlength="12"'))}${cp('Nome de guerra', inp('guerra', m.guerra, 'maxlength="30"'))}</div>${lista('l-posto2', ['S2', 'S1', 'CB', '3S', '2S', '1S', 'SO', 'Asp', '2º Ten', '1º Ten', 'Cap', 'Civil'])}${cp('Nome completo', inp('nome', m.nome, 'maxlength="80"'))}${cpCel(m.cel)}<div class="par">${cp('Categoria da CNH', selec('cat', opt(['A', 'B', 'AB', 'C', 'AC', 'D', 'AD', 'E', 'AE'].map(c => [c, c]), m.cat || 'B')))}${cp('Validade', inp('val', m.val, 'type="date"'))}</div><label class="mk"><input type="checkbox" name="cred" value="1"${m.cred ? ' checked' : ''}><span><b>Autorizado a dirigir viatura</b><br><small>Sem isso, o sistema não entrega a chave</small></span></label>${cp('Publicação em boletim', inp('bi', m.bi, 'maxlength="40"'), 'Exemplo: BI 041, 02/03/2027')}` };
   },
-  envia(f, id) { const d = le(f); return Faz.guardaMot({ ...(B.mot[id] ? { id } : {}), posto: d.posto.trim(), guerra: d.guerra.trim(), nome: d.nome.trim(), cat: d.cat, val: d.val, cred: !!d.cred, bi: d.bi.trim() }); }
+  envia(f, id) { const d = le(f); return Faz.guardaMot({ cel: leCel(d.cel), ...(B.mot[id] ? { id } : {}), posto: d.posto.trim(), guerra: d.guerra.trim(), nome: d.nome.trim(), cat: d.cat, val: d.val, cred: !!d.cred, bi: d.bi.trim() }); }
 };
 FOLHAS.multa = {
   monta(id) {
@@ -304,7 +330,7 @@ FOLHAS.turno = {
 };
 
 /* ---------- planilha: importar e começar ---------- */
-const COLUNAS = { vtr: 'REG FAB, placa, modelo, ano, km, tipo, lugares, licenciamento', mot: 'posto, nome de guerra, nome completo, categoria, validade da CNH, boletim' };
+const COLUNAS = { vtr: 'REG FAB, placa, modelo, ano, km, tipo, lugares, licenciamento', mot: 'posto, nome de guerra, nome completo, categoria, validade da CNH, celular, boletim' };
 let lido = null;
 FOLHAS.importar = {
   monta(qual, comeca) {

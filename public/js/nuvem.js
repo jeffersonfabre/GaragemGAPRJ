@@ -160,8 +160,8 @@ window.Nuvem = {
   db: () => db,
 
   /* ---------- acessos (só o administrador) ---------- */
-  equipe: () => tabela(t => t.select('email,nome,papel').order('nome')),
-  inclui: (email, nome, papel) => tabela(t => t.insert({ email, nome, papel })),
+  equipe: () => tabela(t => t.select('email,nome,papel,celular').order('nome')),
+  inclui: (email, nome, papel, celular) => tabela(t => t.insert({ email, nome, papel, celular })),
   muda: (email, d) => tabela(t => t.update(d).eq('email', email)),
   tira: email => tabela(t => t.delete().eq('email', email)),
   async conta(acao, d) { /* usuário e senha criados pela garagem: função gar-equipe */

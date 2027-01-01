@@ -1,6 +1,6 @@
 /* Peças usadas por todas as telas: desenho sem piscar, janela, avisos, navegação. */
 'use strict';
-const VERSAO = '1.6.0', NOME = 'GaragemGAPRJ';
+const VERSAO = '1.7.0', NOME = 'GaragemGAPRJ';
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -140,6 +140,9 @@ const numero = 'inputmode="numeric" pattern="[0-9.]*"', decimal = 'inputmode="de
 const area = (n, v = '', x = '') => `<textarea id="f-${n}" name="${n}" ${x}>${h(v)}</textarea>`;
 const opt = (l, sel) => l.map(([v, t, d]) => `<option value="${h(v)}"${String(v) === String(sel ?? '') ? ' selected' : ''}${d ? ' disabled' : ''}>${h(t)}</option>`).join('');
 const selec = (n, miolo, x = '') => `<select id="f-${n}" name="${n}" ${x}>${miolo}</select>`;
+const cpCel = (v, dica = 'Com DDD') => cp('Celular', inp('cel', R.cel(v), 'type="tel" inputmode="tel" autocomplete="off" maxlength="20"'), dica);
+const leCel = t => { const n = R.lerCel(t); if (!n && String(t || '').trim()) throw new Error('Confira o celular: DDD e 9 algarismos, como (21) 98765-4321.'); return n; };
+const ligaCel = (n, rot = '') => n ? `<a href="tel:+55${n}">${rot}${R.cel(n)}</a>` : '';
 const lista = (id, l) => `<datalist id="${id}">${[...new Set(l.filter(Boolean))].slice(0, 80).map(x => `<option value="${h(x)}">`).join('')}</datalist>`;
 const grupo = (t, l, sel) => l.length ? `<optgroup label="${h(t)}">${opt(l, sel)}</optgroup>` : '';
 const tanque = (v, rot = 'Combustível') => `<div class="gas"><div class="lin"><b>${rot}</b><output id="f-cb-t">${R.FRACAO[v]}</output></div><input type="range" id="f-cb" name="cb" min="0" max="8" step="1" value="${v}" style="--p:${v * 12.5}%" aria-label="${rot}, em oitavos do tanque"><div class="esc"><span>Vazio</span><span>1/2</span><span>Cheio</span></div></div>`;

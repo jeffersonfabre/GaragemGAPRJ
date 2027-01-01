@@ -110,3 +110,11 @@ test('Hora digitada', () => {
   a.equal(R.lerHora('19', true), '19:00'); a.equal(R.lerHora('25', true), ''); a.equal(R.lerHora('', true), '');
   for (const [t, v] of [['19', '19'], ['190', '19:0'], ['1907', '19:07'], ['730', '7:30'], ['7:300', '7:300'], ['12:30', '12:30']]) a.equal(R.poeDoisPontos(t), v, t);
 });
+
+test('celular: aceita como a pessoa escreve e guarda só DDD e número', () => {
+  for (const t of ['(21) 98765-4321', '21987654321', '+55 21 98765-4321', '021 98765 4321', 21987654321]) a.equal(R.lerCel(t), '21987654321');
+  for (const t of ['', null, '98765-4321', '(21) 3456-7890', '219876543210']) a.equal(R.lerCel(t), '');
+  a.equal(R.cel('21987654321'), '(21) 98765-4321');
+  const r = R.casarColunas(R.lerTexto('Posto;Nome de guerra;Categoria;Validade;Celular\nS2;Moura;B;10/05/2028;(21) 98765-4321\nCB;Lima;D;10/05/2028;3456'), 'mot');
+  a.deepEqual(r.linhas.map(x => x.cel), ['21987654321', '']); a.match(r.avisos.join(), /celular 3456/); a.ok(!('celRuim' in r.linhas[1]));
+});

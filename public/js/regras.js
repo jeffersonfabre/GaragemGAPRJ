@@ -305,6 +305,9 @@ function lerData(s) {
   const a = m[3].length === 2 ? 2000 + +m[3] : +m[3], d = new Date(a, m[2] - 1, +m[1]);
   return d.getMonth() === m[2] - 1 && d.getDate() === +m[1] ? dia(d) : '';
 }
+/* ---------- Celular: guarda só DDD e número, 11 algarismos. Aceita +55, 0 na frente, parênteses e traço ---------- */
+function lerCel(t) { const n = String(t ?? '').replace(/\D/g, '').replace(/^0+/, '').replace(/^55(?=\d{11}$)/, ''); return /^[1-9]{2}9\d{8}$/.test(n) ? n : ''; }
+const cel = n => n ? `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}` : '';
 const CAMPOS = {
   vtr: {
     g: ['gancho', 'vaga', 'n', 'no', 'numero', 'ordem', 'item'], reg: ['reg fab', 'registro fab', 'reg', 'registro', 'prefixo', 'numero de registro', 'n registro'],
@@ -316,7 +319,7 @@ const CAMPOS = {
   mot: {
     posto: ['posto', 'graduacao', 'posto graduacao', 'posto grad', 'p g', 'pg'], guerra: ['nome de guerra', 'guerra'], nome: ['nome', 'nome completo', 'motorista', 'condutor'],
     cat: ['categoria', 'cat', 'cnh', 'categoria cnh', 'cat cnh', 'cnh categoria'], val: ['validade', 'validade cnh', 'vencimento', 'vencimento cnh', 'venc cnh', 'cnh validade'],
-    bi: ['bi', 'boletim', 'boletim interno', 'publicacao']
+    bi: ['bi', 'boletim', 'boletim interno', 'publicacao'], cel: ['celular', 'cel', 'telefone', 'tel', 'fone', 'contato', 'whatsapp', 'zap', 'telefone celular', 'numero do celular']
   }
 };
 function casarColunas(matriz, qual) {
@@ -344,7 +347,7 @@ function casarColunas(matriz, qual) {
       o.crlv = lerData(val(l, 'crlv')); o.obs = String(val(l, 'obs')).trim();
     } else {
       o.posto = String(val(l, 'posto')).trim(); o.guerra = String(val(l, 'guerra')).trim(); o.nome = String(val(l, 'nome')).trim(); if (!o.guerra) o.guerra = o.nome;
-      o.cat = String(val(l, 'cat')).toUpperCase().replace(/[^A-E]/g, ''); o.val = lerData(val(l, 'val')); o.bi = String(val(l, 'bi')).trim();
+      o.cat = String(val(l, 'cat')).toUpperCase().replace(/[^A-E]/g, ''); o.val = lerData(val(l, 'val')); o.bi = String(val(l, 'bi')).trim(); o.cel = lerCel(val(l, 'cel')); if (!o.cel && String(val(l, 'cel')).trim()) o.celRuim = String(val(l, 'cel')).trim();
     }
     return o;
   }).filter(o => qual === 'vtr' ? o.reg || o.placa || o.modelo : o.guerra);
@@ -353,6 +356,7 @@ function casarColunas(matriz, qual) {
     const chave = qual === 'vtr' ? o.reg || o.placa : norma(o.posto + ' ' + o.guerra);
     if (chave && vistos[chave]) avisos.push('Linha ' + (i + 1) + ': ' + (qual === 'vtr' ? chave : o.posto + ' ' + o.guerra) + ' aparece mais de uma vez.');
     vistos[chave] = 1;
+    if (o.celRuim) { avisos.push(o.posto + ' ' + o.guerra + ': não entendi o celular ' + o.celRuim + '.'); } delete o.celRuim;
     if (qual === 'mot' && !o.val) avisos.push(o.posto + ' ' + o.guerra + ' está sem validade da CNH: não vai poder pegar chave.');
   });
   return { temCab, mapa, linhas, avisos };
@@ -379,7 +383,7 @@ const uid = p => p + Date.now().toString(36) + (conta++ % 1296).toString(36).pad
 const R = {
   dia, iso, data, maisMin, maisDias, minEntre, diasEntre, mesMais, num, reais, dBR, hora, mesNome, quando, duracao, plural, norma, FRACAO, COMB, GRUPO, TIPOS, tipoNome, desenhoDe,
   lerReg, cnhServe, PADRAO, statusItem, piorRevisao, statusDoc, conferirSaida, conferirRetorno, nomeMot, consumo, quemEstava, cruza, sugerir, mapaMensal,
-  lerTexto, lerNum, lerData, casarColunas, novaViatura, uid, lerHora, poeDoisPontos
+  lerTexto, lerNum, lerData, lerCel, cel, casarColunas, novaViatura, uid, lerHora, poeDoisPontos
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = R; else fora.R = R;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -96,26 +96,26 @@ FOLHAS.pessoa = {
     const p = (acessos || []).find(x => x.email === email), eu = p && p.email === B.eu.email, sel = p ? p.papel : 'graduado';
     return {
       titulo: p ? h(p.nome) : 'Novo acesso', sub: p ? h(usuarioDe(p.email)) : 'Pode ser um por pessoa ou um por função', botao: p ? 'Guardar' : 'Criar acesso', antes: p && !eu ? `<button type="button" class="b p" data-a="tiraAcesso:${h(p.email)}">Tirar o acesso</button>` : '',
-      corpo: `${cp('Nome', inp('nome', p ? p.nome : '', 'maxlength="80"'), 'Posto e nome de guerra. É o que sai nos registros')}
-      ${p ? '' : cp('Usuário ou e-mail', '<input id="f-usuario" name="usuario" maxlength="200" autocapitalize="none" spellcheck="false" autocomplete="off">', 'É com ele que a pessoa entra. O site cria a senha provisória') + '<label class="mk"><input type="checkbox" name="propria" value="1"><span><b>Já tem conta própria</b><br><small>Entra com o e-mail e a senha do Obra 360, sem senha provisória</small></span></label>'}
+      corpo: `${cp('Nome', inp('nome', p ? p.nome : '', 'maxlength="80"'), 'Posto e nome de guerra. É o que sai nos registros')}${eu ? '' : cpCel(p && p.celular, 'Com DDD. É para onde vai a senha, pelo WhatsApp')}
+      ${p ? '' : cp('Usuário ou e-mail', '<input id="f-usuario" name="usuario" maxlength="200" autocapitalize="none" spellcheck="false" autocomplete="off">', 'É com ele que a pessoa entra. Com o e-mail, a senha também vai por e-mail') + '<label class="mk"><input type="checkbox" name="propria" value="1"><span><b>Já tem conta própria</b><br><small>Entra com o e-mail e a senha do Obra 360, sem senha provisória</small></span></label>'}
       ${eu ? '<p><small>O seu próprio perfil só outro administrador muda.</small></p>' : `<fieldset><legend>Perfil</legend>${Object.entries(PERFIS).map(([id, [t, d]]) => `<label class="mk"><input type="radio" name="papel" value="${id}"${id === sel ? ' checked' : ''}><span><b>${t}</b><br><small>${d}</small></span></label>`).join('')}</fieldset>`}
       ${p && !eu ? `<div class="cartaz"><span><b>Senha</b></span><span>${local(p.email) ? 'Esqueceu a senha ou perdeu a provisória? Crie outra e entregue à pessoa. A antiga para de valer.' : 'Esta pessoa só entra se já tiver conta própria, como a do Obra 360. Se não tem, crie uma senha provisória: ela entra com este mesmo e-mail.'}</span><button type="button" class="b v" style="justify-self:start" data-a="outraSenha:${h(p.email)}">${ic('cadeado')}Criar senha provisória</button></div>` : ''}`
     };
   },
   muda(f, email, ev) { if (email || !ev || !f.usuario) return; if (ev.target.name === 'usuario') f.usuario.dataset.meu = '1'; else if (ev.target.name === 'nome' && !f.usuario.dataset.meu) f.usuario.value = sugere(f.nome.value); },
   async envia(f, email) {
-    const d = le(f), nome = d.nome.trim(); if (!nome) throw new Error('Informe o nome.');
-    if (email) { await Nuvem.muda(email, d.papel ? { nome, papel: d.papel } : { nome }); await buscaAcessos(); if (email === B.eu.email) { B.eu.nome = nome; desenha(); } return { msg: nome + ' atualizado.' }; }
+    const d = le(f), nome = d.nome.trim(), celular = leCel(d.cel) || null; if (!nome) throw new Error('Informe o nome.');
+    if (email) { await Nuvem.muda(email, d.papel ? { nome, papel: d.papel, celular } : { nome }); await buscaAcessos(); if (email === B.eu.email) { B.eu.nome = nome; desenha(); } return { msg: nome + ' atualizado.' }; }
     const u = d.usuario.trim().toLowerCase(); if (!u) throw new Error('Informe o usuário.');
-    if (d.propria) { if (!u.includes('@')) throw new Error('Para a conta própria, escreva o e-mail dela.'); await Nuvem.inclui(u, nome, d.papel); await buscaAcessos(); return { msg: nome + ' já pode entrar com ' + u + '.' }; }
-    entrega = { nome, ...await Nuvem.conta('criar', { usuario: u, nome, papel: d.papel }) }; await buscaAcessos();
+    if (d.propria) { if (!u.includes('@')) throw new Error('Para a conta própria, escreva o e-mail dela.'); await Nuvem.inclui(u, nome, d.papel, celular); await buscaAcessos(); return { msg: nome + ' já pode entrar com ' + u + '.' }; }
+    entrega = { nome, celular, ...await Nuvem.conta('criar', { usuario: u, nome, papel: d.papel, celular }) }; await buscaAcessos();
     return { depois: () => Folha.abre('entrega') };
   }
 };
 const recado = () => `${entrega.nome}, este é o seu acesso ao ${NOME}, o controle de viaturas do ${R.PADRAO.om}.\n\nEndereço: ${location.origin}\nUsuário: ${entrega.usuario}\nSenha provisória: ${entrega.senha}\n\nNa primeira entrada, o site pede para você criar a sua senha. Depois, para trocar, toque nas suas iniciais, no alto da tela, e em Trocar a senha.`;
 FOLHAS.entrega = {
   monta: () => entrega && ({
-    titulo: 'Entregue este acesso', sub: h(entrega.nome), corpo: `<div class="cartaz entrega"><small>Endereço</small><b>${h(location.host)}</b><small>Usuário</small><b>${h(entrega.usuario)}</b><small>Senha provisória</small><b class="cod">${h(entrega.senha)}</b></div><div class="chips"><a class="b" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(recado())}">${ic('sobe')}Enviar por WhatsApp</a>${entrega.usuario.includes('@') ? `<a class="b v" href="mailto:${encodeURIComponent(entrega.usuario)}?subject=${encodeURIComponent('Seu acesso ao ' + NOME)}&body=${encodeURIComponent(recado())}">${ic('carta')}Enviar por e-mail</a>` : ''}<button type="button" class="b v" data-a="copiaAcesso">${ic('copiar')}Copiar</button></div><p>Envie só para a própria pessoa. Na primeira entrada, o site pede que ela crie a senha dela, e a provisória para de valer.</p><p><small>Esta senha não aparece de novo. Se perder, abra o nome da pessoa em Acessos e crie outra.</small></p>`
+    titulo: 'Entregue este acesso', sub: h(entrega.nome), corpo: `<div class="cartaz entrega"><small>Endereço</small><b>${h(location.host)}</b><small>Usuário</small><b>${h(entrega.usuario)}</b><small>Senha provisória</small><b class="cod">${h(entrega.senha)}</b></div><div class="chips"><a class="b" target="_blank" rel="noopener" href="https://wa.me/${entrega.celular ? '55' + entrega.celular : ''}?text=${encodeURIComponent(recado())}">${ic('sobe')}Enviar por WhatsApp</a>${entrega.usuario.includes('@') && entrega.email !== 'enviado' ? `<a class="b v" href="mailto:${encodeURIComponent(entrega.usuario)}?subject=${encodeURIComponent('Seu acesso ao ' + NOME)}&body=${encodeURIComponent(recado())}">${ic('carta')}Enviar por e-mail</a>` : ''}<button type="button" class="b v" data-a="copiaAcesso">${ic('copiar')}Copiar</button></div>${entrega.email === 'enviado' ? `<p role="status">${ic('ok')} E-mail enviado para ${h(entrega.usuario)}.</p>` : entrega.email === 'falhou' ? '<p class="al3" role="status">O e-mail automático não saiu. Use o botão Enviar por e-mail.</p>' : ''}<p>${entrega.celular ? `O WhatsApp abre na conversa com ${R.cel(entrega.celular)}, com a mensagem pronta. ` : ''}Envie só para a própria pessoa. Na primeira entrada, o site pede que ela crie a senha dela, e a provisória para de valer.</p><p><small>Esta senha não aparece de novo. Se perder, abra o nome da pessoa em Acessos e crie outra.</small></p>`
   })
 };
 
@@ -130,6 +130,8 @@ Object.assign(ACOES, {
     if (local(email)) await Nuvem.conta('remover', { email }); else await Nuvem.tira(email);
     Folha.fecha(); await buscaAcessos(); return { msg: p.nome + ' não entra mais.' };
   }, b),
-  outraSenha: (email, b) => roda(async () => { const p = acessos.find(x => x.email === email); entrega = { nome: p.nome, ...await Nuvem.conta(local(email) ? 'senha' : 'converter', { email }) }; await buscaAcessos(); Folha.abre('entrega'); return null; }, b),
+  outraSenha: (email, b) => roda(async () => { const p = acessos.find(x => x.email === email), c = b.form && b.form.elements.cel, celular = c ? leCel(c.value) || null : p.celular;
+    if (celular !== (p.celular || null)) await Nuvem.muda(email, { celular }); /* o número digitado agora vale, mesmo sem tocar em Guardar */
+    entrega = { nome: p.nome, celular, ...await Nuvem.conta(local(email) ? 'senha' : 'converter', { email }) }; await buscaAcessos(); Folha.abre('entrega'); return null; }, b),
   copiaAcesso: b => roda(async () => { await navigator.clipboard.writeText(recado()); return { msg: 'Acesso copiado.' }; }, b)
 });
