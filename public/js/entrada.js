@@ -112,9 +112,18 @@ FOLHAS.pessoa = {
   }
 };
 const recado = () => `${entrega.nome}, este é o seu acesso ao ${NOME}, o controle de viaturas do ${R.PADRAO.om}.\n\nEndereço: ${location.origin}\nUsuário: ${entrega.usuario}\nSenha provisória: ${entrega.senha}\n\nNa primeira entrada, o site pede para você criar a sua senha. Depois, para trocar, toque nas suas iniciais, no alto da tela, e em Trocar a senha.`;
+/* No celular, wa.me abre o aplicativo. No computador, um site não alcança uma aba que não abriu, e o WhatsApp Web, pelo que outros sistemas relatam, corta a ligação com a aba
+   que abrimos (Cross-Origin-Opener-Policy), então cada link vira outra aba. Por isso ali o principal é copiar e colar na conversa já aberta. */
+const noComputador = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+function botoesZap() {
+  const t = encodeURIComponent(recado()), n = entrega.celular ? '55' + entrega.celular : '', fone = n ? 'phone=' + n + '&' : '';
+  if (!noComputador()) return `<a class="b" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${t}">${ic('sobe')}Enviar por WhatsApp</a>`;
+  return `<button type="button" class="b" data-a="copiaZap">${ic('copiar')}Copiar para o WhatsApp aberto</button><a class="b v" href="whatsapp://send?${fone}text=${t}">${ic('sobe')}Aplicativo do WhatsApp</a><a class="b v" target="_blank" rel="noopener" href="https://web.whatsapp.com/send?${fone}text=${t}">${ic('sobe')}WhatsApp em outra aba</a>`;
+}
+const contato = () => entrega.celular ? 'a conversa com ' + R.cel(entrega.celular) : 'a conversa da pessoa';
 FOLHAS.entrega = {
   monta: () => entrega && ({
-    titulo: 'Entregue este acesso', sub: h(entrega.nome), corpo: `<div class="cartaz entrega"><small>Endereço</small><b>${h(location.host)}</b><small>Usuário</small><b>${h(entrega.usuario)}</b><small>Senha provisória</small><b class="cod">${h(entrega.senha)}</b></div><div class="chips"><a class="b" target="_blank" rel="noopener" href="https://wa.me/${entrega.celular ? '55' + entrega.celular : ''}?text=${encodeURIComponent(recado())}">${ic('sobe')}Enviar por WhatsApp</a>${entrega.usuario.includes('@') && entrega.email !== 'enviado' ? `<a class="b v" href="mailto:${encodeURIComponent(entrega.usuario)}?subject=${encodeURIComponent('Seu acesso ao ' + NOME)}&body=${encodeURIComponent(recado())}">${ic('carta')}Enviar por e-mail</a>` : ''}<button type="button" class="b v" data-a="copiaAcesso">${ic('copiar')}Copiar</button></div>${entrega.email === 'enviado' ? `<p role="status">${ic('ok')} E-mail enviado para ${h(entrega.usuario)}.</p>` : entrega.email === 'falhou' ? '<p class="al3" role="status">O e-mail automático não saiu. Use o botão Enviar por e-mail.</p>' : ''}<p>${entrega.celular ? `O WhatsApp abre na conversa com ${R.cel(entrega.celular)}, com a mensagem pronta. ` : ''}Envie só para a própria pessoa. Na primeira entrada, o site pede que ela crie a senha dela, e a provisória para de valer.</p><p><small>Esta senha não aparece de novo. Se perder, abra o nome da pessoa em Acessos e crie outra.</small></p>`
+    titulo: 'Entregue este acesso', sub: h(entrega.nome), corpo: `<div class="cartaz entrega"><small>Endereço</small><b>${h(location.host)}</b><small>Usuário</small><b>${h(entrega.usuario)}</b><small>Senha provisória</small><b class="cod">${h(entrega.senha)}</b></div><div class="chips">${botoesZap()}${entrega.usuario.includes('@') && entrega.email !== 'enviado' ? `<a class="b v" href="mailto:${encodeURIComponent(entrega.usuario)}?subject=${encodeURIComponent('Seu acesso ao ' + NOME)}&body=${encodeURIComponent(recado())}">${ic('carta')}Enviar por e-mail</a>` : ''}${noComputador() ? '' : `<button type="button" class="b v" data-a="copiaAcesso">${ic('copiar')}Copiar</button>`}</div>${entrega.email === 'enviado' ? `<p role="status">${ic('ok')} E-mail enviado para ${h(entrega.usuario)}.</p>` : entrega.email === 'falhou' ? '<p class="al3" role="status">O e-mail automático não saiu. Use o botão Enviar por e-mail.</p>' : ''}<p>${noComputador() ? `Com o WhatsApp já aberto em uma aba: copie, abra lá ${contato()} e tecle Ctrl + V. ` : entrega.celular ? `O WhatsApp abre na conversa com ${R.cel(entrega.celular)}, com a mensagem pronta. ` : ''}Envie só para a própria pessoa. Na primeira entrada, o site pede que ela crie a senha dela, e a provisória para de valer.</p><p><small>Esta senha não aparece de novo. Se perder, abra o nome da pessoa em Acessos e crie outra.</small></p>`
   })
 };
 
@@ -132,5 +141,6 @@ Object.assign(ACOES, {
   outraSenha: (email, b) => roda(async () => { const p = acessos.find(x => x.email === email), c = b.form && b.form.elements.cel, celular = c ? leCel(c.value) || null : p.celular;
     if (celular !== (p.celular || null)) await Nuvem.muda(email, { celular }); /* o número digitado agora vale, mesmo sem tocar em Guardar */
     entrega = { nome: p.nome, celular, ...await Nuvem.conta(local(email) ? 'senha' : 'converter', { email }) }; await buscaAcessos(); Folha.abre('entrega'); return null; }, b),
+  copiaZap: b => roda(async () => { await navigator.clipboard.writeText(recado()); return { msg: `Copiado. Na aba do WhatsApp, abra ${contato()} e tecle Ctrl + V.` }; }, b),
   copiaAcesso: b => roda(async () => { await navigator.clipboard.writeText(recado()); return { msg: 'Acesso copiado.' }; }, b)
 });
