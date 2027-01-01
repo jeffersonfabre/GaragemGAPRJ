@@ -13,6 +13,8 @@ async function pega(id) {
   if (!await B.trava('vtr', id)) erro('Outra pessoa está mexendo nesta viatura agora. Tente de novo em alguns segundos.');
   return await B.le('vtr', id) || erro('Esta viatura não existe mais no cadastro.');
 }
+/* a vistoria como foi feita: a lista pode mudar depois nos Ajustes, e a ficha antiga não pode mudar junto */
+const cfgVistoria = pb => B.cfg.checklist.map(x => { const p = (pb || []).find(y => y.n === x.n); return p ? { n: x.n, pb: true, o: p.o || '' } : { n: x.n }; });
 async function anotaAvarias(v, lista) {
   const ids = [];
   for (const p of lista || []) {
@@ -34,8 +36,8 @@ const Faz = {
     if (c.pedeAutorizacao && !(d.lib && d.lib.quem && d.lib.motivo)) erro('Informe quem autorizou e o motivo.');
     if (d.prev && d.prev <= saida) erro('A previsão de volta precisa ser depois da saída.');
     const mov = {
-      id: R.uid('s'), mes: saida.slice(0, 7), vtr: v.id, reg: v.reg, mot: m.id, motNome: R.nomeMot(m), dest: d.dest, miss: d.miss || '', sec: d.sec || '', aut: d.aut || '', pax: d.pax || 0,
-      saida, prev: d.prev || R.maisMin(saida, 120), kmS: d.kmS, cbS: d.cbS, ckPb: (d.pb || []).map(p => p.n), obsS: d.obs || '', lib: c.pedeAutorizacao ? { ...d.lib, t: c.trava.map(t => t.t).join(' ') } : null,
+      id: R.uid('s'), mes: saida.slice(0, 7), vtr: v.id, reg: v.reg, mot: m.id, motNome: R.nomeMot(m), dest: d.dest, miss: d.miss || '', sec: d.sec || '', aut: d.aut || '', pax: d.pax || 0, paxN: d.paxN || '',
+      saida, prev: d.prev || R.maisMin(saida, 120), kmS: d.kmS, cbS: d.cbS, ckPb: (d.pb || []).map(p => p.n), ck: cfgVistoria(d.pb), obsS: d.obs || '', lib: c.pedeAutorizacao ? { ...d.lib, t: c.trava.map(t => t.t).join(' ') } : null,
       despS: quem(), salto: Math.max(0, d.kmS - v.km), retorno: null, kmR: null, cbR: null, obsR: '', despR: '', ped: d.ped || null, corr: []
     };
     const novo = { ...v, km: d.kmS, cb: d.cbS, mov: { id: mov.id, mes: mov.mes, mot: m.id, motNome: mov.motNome, dest: mov.dest, miss: mov.miss, sec: mov.sec, saida, prev: mov.prev, kmS: d.kmS } };

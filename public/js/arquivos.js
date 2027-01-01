@@ -39,7 +39,7 @@ const Arquivos = (() => {
     const movs = B.dosMeses('mov', [mes]).sort((a, b) => a.saida < b.saida ? -1 : 1), abs = B.dosMeses('ab', [mes]).sort((a, b) => a.data < b.data ? -1 : 1), svs = B.todos('sv').filter(s => (s.fechada || s.aberta).slice(0, 7) === mes || !s.fechada).sort((a, b) => a.aberta < b.aberta ? -1 : 1);
     const lin = (x, r) => [r[0], r[1], r[2], x.missoes, x.km, x.litros, n(x.kml), x.gComb, x.gMan, x.gTotal, n(x.rkm), x.disp];
     aba(X, l, 'Mapa mensal', 'Mapa mensal de desempenho das viaturas. ' + T, ['Registro', 'Placa', 'Modelo', 'Saídas', 'Km rodados', 'Litros', 'Km/L', 'Combustível R$', 'Oficina R$', 'Total R$', 'R$ por km', '% disponível'], [...m.linhas.map(x => lin(x, [x.v.reg, x.v.placa, x.v.marca + ' ' + x.v.modelo])), lin(m.tot, ['Total', '', ''])], [11, 11, 26, 9, 12, 9, 8, 15, 12, 12, 11, 13]);
-    aba(X, l, 'Saídas', 'Saídas e retornos. ' + T, ['Registro', 'Motorista', 'Destino', 'Missão', 'Seção', 'Passageiros', 'Saída', 'Previsão', 'Retorno', 'Km na saída', 'Km na chegada', 'Km rodados', 'Km sem registro', 'Entregou', 'Recebeu', 'Autorização', 'Observação'], movs.map(x => [x.reg, x.motNome, x.dest, x.miss, x.sec, x.pax, dh(x.saida), dh(x.prev), dh(x.retorno), x.kmS, n(x.kmR), x.kmR == null ? '' : x.kmR - x.kmS, x.salto || '', x.despS, x.despR, x.lib ? x.lib.quem + ': ' + x.lib.motivo : x.aut, [x.obsS, x.obsR].filter(Boolean).join('. ')]), [11, 16, 28, 24, 15, 11, 17, 17, 17, 12, 13, 11, 14, 14, 14, 22, 30]);
+    aba(X, l, 'Saídas', 'Saídas e retornos. ' + T, ['Registro', 'Motorista', 'Destino', 'Missão', 'Seção', 'Passageiros', 'Nomes dos passageiros', 'Saída', 'Previsão', 'Retorno', 'Km na saída', 'Km na chegada', 'Km rodados', 'Km sem registro', 'Entregou', 'Recebeu', 'Autorização', 'Observação'], movs.map(x => [x.reg, x.motNome, x.dest, x.miss, x.sec, x.pax, x.paxN || '', dh(x.saida), dh(x.prev), dh(x.retorno), x.kmS, n(x.kmR), x.kmR == null ? '' : x.kmR - x.kmS, x.salto || '', x.despS, x.despR, x.lib ? x.lib.quem + ': ' + x.lib.motivo : x.aut, [x.obsS, x.obsR].filter(Boolean).join('. ')]), [11, 16, 28, 24, 15, 11, 30, 17, 17, 17, 12, 13, 11, 14, 14, 14, 22, 30]);
     aba(X, l, 'Abastecimentos', 'Abastecimentos. ' + T, ['Registro', 'Data', 'Motorista', 'Hodômetro', 'Litros', 'Valor R$', 'Tanque cheio', 'Km/L', 'Posto', 'Conferir'], abs.map(x => [x.reg, dh(x.data), x.motNome, x.km, x.litros, x.valor, x.cheio ? 'sim' : 'não', n(x.kml), x.posto, x.alerta.join(' ')]), [11, 17, 16, 12, 9, 11, 13, 8, 22, 50]);
     aba(X, l, 'Oficina', 'Oficina. ' + T, ['Registro', 'Tipo', 'Serviço', 'Oficina', 'Entrada', 'Conclusão', 'Parou a viatura', 'Hodômetro', 'Valor R$'], svs.map(x => [x.reg, x.tipo, [...(x.itens || []), x.desc].filter(Boolean).join(', '), x.oficina, dh(x.aberta), dh(x.fechada), x.baixa ? 'sim' : 'não', x.km, x.valor]), [11, 12, 40, 22, 17, 17, 14, 12, 11]);
     aba(X, l, 'Condutores', 'Condutores autorizados. ' + B.cfg.om + ', ' + R.dBR(hoje()), ['Posto', 'Nome de guerra', 'Nome completo', 'CNH', 'Validade', 'Publicação'], B.todos('mot').filter(x => x.ativo !== false && x.cred).sort((a, b) => a.guerra.localeCompare(b.guerra, 'pt-BR')).map(x => [x.posto, x.guerra, x.nome, x.cat, R.dBR(x.val), x.bi]), [8, 18, 30, 7, 12, 18]);
@@ -83,25 +83,68 @@ const Arquivos = (() => {
     assina(d, d.lastAutoTable.finalY + 6, ['Chefe da seção']); pes(d);
     return salva(nomePdf(`Condutores autorizados ${B.cfg.om} ${hj}`), d.output('arraybuffer'));
   }
-  async function ficha(m) {
-    const d = await pdf(), v = B.vtr[m.vtr] || {}, y = topo(d, 'Ficha de controle de viatura', `${B.cfg.om}, ${m.reg}, ${dh(m.saida)}`);
-    d.autoTable({ ...est, startY: y, theme: 'grid', alternateRowStyles: {}, body: [['Viatura', `${m.reg}, ${v.marca || ''} ${v.modelo || ''}, placa ${v.placa || ''}`], ['Motorista', m.motNome], ['Destino', m.dest], ['Missão', m.miss || ''], ['Seção atendida', m.sec || ''], ['Passageiros', String(m.pax || 0)], ['Autorização', m.lib ? `${m.lib.quem}: ${m.lib.motivo}` : m.aut || ''], ['Previsão de volta', dh(m.prev)], ['Vistoria na saída', m.ckPb && m.ckPb.length ? 'Com problema: ' + m.ckPb.join(', ') : 'Sem problema'], ['Observação', m.obsS || '']], columnStyles: { 0: { cellWidth: 42, fontStyle: 'bold' } } });
-    d.autoTable({ ...est, startY: d.lastAutoTable.finalY + 6, theme: 'grid', alternateRowStyles: {}, head: [['', 'Data e hora', 'Hodômetro', 'Combustível', 'Graduado de dia']], body: [['Saída', dh(m.saida), R.num(m.kmS) + ' km', R.FRACAO[m.cbS], m.despS], ['Chegada', dh(m.retorno), m.kmR != null ? R.num(m.kmR) + ' km' : '', m.cbR != null ? R.FRACAO[m.cbR] : '', m.despR || '']], styles: { ...est.styles, minCellHeight: 10, valign: 'middle' } });
-    d.setFontSize(10.5); let k = d.lastAutoTable.finalY + 10; d.text('Alterações observadas na missão:', 14, k); d.setDrawColor(170); for (let i = 1; i <= 5; i++) d.line(14, k + i * 9, 196, k + i * 9);
-    assina(d, k + 50, ['Motorista', 'Graduado de dia']); pes(d);
-    return { nome: nomePdf(`Ficha ${m.reg} ${m.saida.slice(0, 16).replace('T', ' ').replace(':', 'h')}`), dados: d.output('arraybuffer') };
+  /* Ficha de saída: a mesma folha preenchida (m) ou em branco (sem m), com os campos na ordem da tela */
+  async function folha(m) {
+    const d = await pdf(), v = m && B.vtr[m.vtr] || {}, mo = m && B.mot[m.mot] || {}, X = 14, L = 182, A = d.internal.pageSize.getHeight(), sobra = [];
+    let y = topo(d, 'Ficha de saída de viatura', m ? `${B.cfg.om}. Saída em ${dh(m.saida)}` : `${B.cfg.om}. Preencher com letra de forma`, !m) - 4;
+    const risca = () => { d.setDrawColor(125); d.setLineWidth(.2); };
+    const secao = (t, dir) => { d.setFillColor(222, 232, 242); risca(); d.rect(X, y, L, 6, 'FD'); d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.setTextColor(...AZUL); d.text(t, X + 2, y + 4.2); d.setFont('helvetica', 'normal'); if (dir) { d.setFontSize(8); d.text(dir, X + L - 2, y + 4.2, { align: 'right' }); } d.setTextColor(20); y += 6; };
+    /* diminui a letra até caber; o que ainda sobrar vai inteiro para a folha seguinte */
+    const escreve = (t, x, yy, w, alt, tam, rot, forte) => {
+      let l, n = tam; d.setFont('helvetica', forte ? 'bold' : 'normal');
+      for (; ; n -= .5) { d.setFontSize(n); l = d.splitTextToSize(String(t), w); if (l.length * n * .42 <= alt || n <= 7) break; }
+      const cabe = Math.max(1, Math.floor(alt / (n * .42))); if (l.length > cabe) { sobra.push([rot, String(t)]); l = l.slice(0, cabe); l[cabe - 1] = l[cabe - 1].slice(0, -26) + '... (segue na folha 2)'; }
+      d.text(l, x, yy + n * .36, { lineHeightFactor: 1.19 }); d.setFont('helvetica', 'normal');
+    };
+    const caixa = (x, w, alt, rot, val, tam = 10.5, forte) => { risca(); d.rect(x, y, w, alt); d.setFontSize(7.3); d.setTextColor(85); d.text(rot, x + 1.8, y + 3); d.setTextColor(20); if (val) escreve(val, x + 1.8, y + 4.3, w - 3.6, alt - 4.8, tam, rot, forte); };
+    const linha = (alt, ...c) => { let x = X; for (const [w, ...r] of c) { caixa(x, w, alt, ...r); x += w; } y += alt; };
+    const marca = (x, yy, sim) => { d.setDrawColor(50); d.setLineWidth(.25); d.rect(x, yy, 3.4, 3.4); if (sim) { d.setLineWidth(.6); d.line(x + .6, yy + .6, x + 2.8, yy + 2.8); d.line(x + 2.8, yy + .6, x + .6, yy + 2.8); } };
+    const q = (x, f) => m ? f(x) : '', dhb = s => s ? dh(s) : '___/___/______   ____:____';
+
+    secao('Viatura');
+    linha(13, [62, 'Registro (REG FAB)', q(0, () => m.reg), 17, true], [40, 'Placa', v.placa, 12], [80, 'Marca e modelo', q(0, () => [v.marca, v.modelo].filter(Boolean).join(' ')), 12]);
+    y += 2.5; secao('Missão');
+    linha(11, [122, 'Motorista (posto e nome)', q(0, () => m.motNome + (mo.nome ? ', ' + mo.nome : ''))], [60, 'CNH (categoria e validade)', mo.cat ? mo.cat + (mo.val ? ', até ' + R.dBR(mo.val) : '') : '']);
+    linha(11, [122, 'Destino', q(0, () => m.dest)], [60, 'Previsão de volta', dhb(m && m.prev)]);
+    linha(11, [122, 'Missão', q(0, () => m.miss)], [60, 'Seção atendida', q(0, () => m.sec)]);
+    linha(11, [L, 'Ordem ou autorização', q(0, () => m.lib ? `Autorizada por ${m.lib.quem}: ${m.lib.motivo}` : m.aut)]);
+    linha(14, [46, 'Passageiros (quantidade)', q(0, () => m.pax ? String(m.pax) : 'Nenhum'), 12], [136, 'Nomes dos passageiros (sem contar o motorista)', q(0, () => m.paxN)]);
+
+    y += 2.5; const ck = m ? m.ck || (m.ckPb && m.ckPb.length ? m.ckPb.map(n => ({ n, pb: true })) : []) : B.cfg.checklist;
+    secao('Vistoria na saída, com o motorista');
+    if (m && !ck.length) linha(9, [L, 'Resultado', 'Sem problema']);
+    else {
+      const col = Math.ceil(ck.length / 2), alt = Math.min(7.4, 32 / col);
+      /* duas colunas de itens; o problema é descrito logo abaixo, com espaço de sobra */
+      risca(); d.rect(X, y, L, col * alt + 1.5); d.line(X + L / 2, y, X + L / 2, y + col * alt + 1.5);
+      ck.forEach((c, i) => { const x = X + (i < col ? 0 : L / 2), yy = y + .8 + (i % col) * alt + alt / 2; d.setFontSize(alt < 5 ? 7.5 : 9); d.text(d.splitTextToSize(c.n, 51)[0], x + 2, yy + 1.1); d.setFontSize(7.5); marca(x + 54, yy - 1.7, m && !c.pb); d.text('Certo', x + 58.4, yy + .9); marca(x + 68, yy - 1.7, m && c.pb); d.text('Problema', x + 72.4, yy + .9); });
+      y += col * alt + 1.5;
+      const pbs = m ? ck.filter(c => c.pb) : [];
+      linha(m && !pbs.length ? 9 : 14, [L, 'Problemas encontrados', m ? pbs.map(c => c.o ? c.n + ': ' + c.o : c.n).join('; ') || 'Nenhum' : '']);
+    }
+
+    y += 2.5; const R1 = 32, W = (L - R1) / 2;
+    d.setFillColor(222, 232, 242); risca(); d.rect(X, y, L, 6, 'FD'); d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.setTextColor(...AZUL); d.text('Saída', X + R1 + W / 2, y + 4.2, { align: 'center' }); d.text('Chegada', X + R1 + W * 1.5, y + 4.2, { align: 'center' }); d.setTextColor(20); y += 6;
+    const dupla = (alt, rot, a, b, tam = 11) => { risca(); d.rect(X, y, R1, alt); d.rect(X + R1, y, W, alt); d.rect(X + R1 + W, y, W, alt); d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.text(d.splitTextToSize(rot, R1 - 3), X + 1.8, y + 4); d.setFont('helvetica', 'normal'); [a, b].forEach((t, i) => { const x = X + R1 + i * W; if (typeof t === 'function') t(x); else if (t) { d.setFontSize(tam); d.text(d.splitTextToSize(t, W - 4)[0], x + 2, y + alt / 2 + tam * .13); } }); y += alt; };
+    const km = k => k == null ? x => { d.setFontSize(9); d.text('km', x + W - 7, y + 5.6); } : R.num(k) + ' km';
+    const tanque = n => x => [...Array(9).keys()].forEach(i => { const c = x + 4.2 + i * 8.3; marca(c - 1.7, y + 1.6, n === i); d.setFontSize(6.6); d.text(R.FRACAO[i], c, y + 8, { align: 'center' }); });
+    dupla(9, 'Data e hora', dhb(m && m.saida), dhb(m && m.retorno));
+    dupla(9, 'Hodômetro', km(m ? m.kmS : null), km(m ? m.kmR : null));
+    dupla(10, 'Combustível', tanque(m ? m.cbS : -1), tanque(m && m.cbR != null ? m.cbR : -1));
+    dupla(8.5, 'Graduado de dia', q(0, () => m.despS), q(0, () => m.despR), 10);
+    dupla(12.5, 'Assinatura do motorista', '', '');
+    dupla(12.5, 'Assinatura do graduado de dia', '', '');
+
+    y += 2.5; secao('Alterações e observações', m && m.kmR != null ? `Rodou ${R.num(m.kmR - m.kmS)} km` : 'Anote aqui problemas, multas e abastecimento na missão');
+    const fim = A - (m ? 12 : 20), alt = Math.max(16, fim - y), obs = m ? [m.obsS, m.obsR].filter(Boolean).join('. ') : ''; risca(); d.rect(X, y, L, alt);
+    let ini = y; if (obs) { const h2 = Math.min(alt - 1, m.retorno ? 99 : 14); escreve(obs, X + 2, y + 1.5, L - 4, h2 - 2, 9.5, 'Observações'); ini = y + h2 - 5; }
+    if (!m || !m.retorno) { d.setDrawColor(190); d.setLineWidth(.15); for (let k = ini + 7; k < y + alt - 2; k += 7) d.line(X + 2, k, X + L - 2, k); }
+    if (!m) { d.setFontSize(9); d.text('Passado para o sistema em ___/___/______   ____:____   por ______________________________', X, A - 13.5); }
+    if (sobra.length) { d.addPage(); let k = topo(d, 'Ficha de saída de viatura', `${m.reg}, ${dh(m.saida)}. Textos completos`); for (const [r, t] of sobra) { d.setFontSize(10); d.setFont('helvetica', 'bold'); d.text(r, X, k); d.setFont('helvetica', 'normal'); for (const z of d.splitTextToSize(t, L)) { k += 5; if (k > A - 15) { d.addPage(); k = 20; } d.text(z, X, k); } k += 9; } }
+    pes(d); return d.output('arraybuffer');
   }
-  /* mesma ordem dos campos da tela, para passar do papel para o sistema sem procurar */
-  async function branco() {
-    const d = await pdf(), y = topo(d, 'Ficha de saída de viatura', `${B.cfg.om}. Preencher à mão quando faltar internet`, true), g = { ...est, theme: 'grid', alternateRowStyles: {}, styles: { ...est.styles, lineColor: 120, minCellHeight: 8.5, valign: 'middle' } }, rot = { fontStyle: 'bold', cellWidth: 36 }, dia = '___/___/______', hr = '____:____', tq = 'Vazio  1/8  1/4  3/8  1/2  5/8  3/4  7/8  Cheio';
-    d.autoTable({ ...g, startY: y - 3, body: [['Viatura (REG FAB)', '', 'Placa', ''], ['Motorista', '', 'Passageiros', ''], ['Destino', { content: '', colSpan: 3 }], ['Missão', '', 'Seção atendida', ''], ['Previsão de volta', `${dia}   ${hr}`, 'Autorização', '']], columnStyles: { 0: rot, 1: { cellWidth: 63 }, 2: { ...rot, cellWidth: 30 } } });
-    d.autoTable({ ...g, startY: d.lastAutoTable.finalY + 4, head: [['Vistoria com o motorista', 'Certo', 'Problema', 'O que foi']], body: B.cfg.checklist.map(x => [x.n, '', '', '']), styles: { ...g.styles, minCellHeight: 7 }, columnStyles: { 0: { cellWidth: 62 }, 1: { cellWidth: 16 }, 2: { cellWidth: 20 } }, didDrawCell: c => { if (c.section === 'body' && (c.column.index === 1 || c.column.index === 2)) { d.setDrawColor(60); d.rect(c.cell.x + c.cell.width / 2 - 1.8, c.cell.y + c.cell.height / 2 - 1.8, 3.6, 3.6); } } });
-    d.autoTable({ ...g, startY: d.lastAutoTable.finalY + 4, head: [['', 'Saída', 'Chegada']], body: [['Data e hora', `${dia}   ${hr}`, `${dia}   ${hr}`], ['Hodômetro', { content: 'km', styles: { halign: 'right' } }, { content: 'km', styles: { halign: 'right' } }], ['Combustível (circule)', tq, tq], ['Graduado de dia', '', '']], columnStyles: { 0: rot, 1: { cellWidth: 73 }, 2: { cellWidth: 73 } }, didParseCell: c => { if (c.section === 'body' && c.row.index === 2 && c.column.index) c.cell.styles.fontSize = 8.2; } });
-    d.setFontSize(10); d.setTextColor(20); let k = d.lastAutoTable.finalY + 7; d.text('Problemas ou alterações na missão:', 14, k); d.setDrawColor(150); for (let i = 1; i <= 3; i++) d.line(14, k + i * 8, 196, k + i * 8);
-    assina(d, k + 26, ['Motorista', 'Graduado de dia']);
-    k = d.internal.pageSize.getHeight() - 14; d.setFontSize(10); d.text(`Lançado no sistema em ${dia}   ${hr}   por ______________________________`, 14, k);
-    pes(d); return { nome: nomePdf(`Ficha em branco ${B.cfg.om}`).replace(' exemplo', ''), dados: d.output('arraybuffer') };
-  }
+  const ficha = async m => ({ nome: nomePdf(`Ficha ${m.reg} ${m.saida.slice(0, 16).replace('T', ' ').replace(':', 'h')}`), dados: await folha(m) });
+  const branco = async () => ({ nome: nomePdf(`Ficha em branco ${B.cfg.om}`).replace(' exemplo', ''), dados: await folha(null) });
   async function servico(t) {
     for (const m of new Set([t.de.slice(0, 7), t.ate.slice(0, 7)])) await B.carrega(m);
     const d = await pdf(true), y = topo(d, 'Passagem de serviço do graduado de dia', `${B.cfg.om}, ${dh(t.de)} a ${dh(t.ate)}. De ${t.nome} para ${t.para}${t.oficial ? '. Oficial de dia: ' + t.oficial : ''}`);

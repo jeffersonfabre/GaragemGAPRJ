@@ -1,6 +1,6 @@
 /* Peças usadas por todas as telas: desenho sem piscar, janela, avisos, navegação. */
 'use strict';
-const VERSAO = '1.4.0', NOME = 'GaragemGAPRJ';
+const VERSAO = '1.5.0', NOME = 'GaragemGAPRJ';
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');

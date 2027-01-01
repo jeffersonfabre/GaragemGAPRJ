@@ -52,7 +52,7 @@ FOLHAS.saida = {
       <fieldset><legend>Vistoria com o motorista</legend><div class="chips" style="margin:6px 0 8px"><button type="button" data-a="tudoOk">Tudo certo</button></div>${B.cfg.checklist.map((x, i) => `<div class="ck"><span>${h(x.n)}</span><div class="op"><label><input type="radio" name="ck${i}" value="ok" aria-label="${h(x.n)}: certo">Certo</label><label class="pb"><input type="radio" name="ck${i}" value="pb" aria-label="${h(x.n)}: problema">Problema</label></div><input name="cko${i}" id="f-cko${i}" placeholder="O que foi?" aria-label="O que há com ${h(x.n)}" hidden></div>`).join('')}</fieldset>
       <div class="conf" id="conf" aria-live="polite"></div>
       <div id="lib" class="cp" hidden>${cp('Oficial que autorizou', inp('libq', (B.eu && B.eu.papel === 'oficial' && B.eu.nome) || (B.cfg.turno && B.cfg.turno.oficial) || '', 'maxlength="60"'))}${cp('Motivo', inp('libm', '', 'maxlength="140"'))}</div>
-      <details><summary>Passageiros, autorização e observação</summary><div class="cp" style="gap:16px;padding-top:8px"><div class="par">${cp('Passageiros', inp('pax', ped ? ped.pax : '', numero))}${cp('Ordem ou autorização', inp('aut', ped ? 'Pedido ' + ped.num + (ped.decidiu ? ', ' + ped.decidiu : '') : '', 'maxlength="60"'))}</div>${cp('Observação', area('obs', ped && ped.carga ? 'Carga: ' + ped.carga : ''))}</div></details>${horaAgora('Hora da saída', 'quando')}`
+      <details><summary>Passageiros, autorização e observação</summary><div class="cp" style="gap:16px;padding-top:8px"><div class="par">${cp('Quantos passageiros', inp('pax', ped ? ped.pax : '', numero), 'Sem contar o motorista')}${cp('Ordem ou autorização', inp('aut', ped ? 'Pedido ' + ped.num + (ped.decidiu ? ', ' + ped.decidiu : '') : '', 'maxlength="60"'), 'Se houver')}</div>${cp('Nomes dos passageiros', inp('paxn', '', 'maxlength="300"'), 'Se quiser, separados por vírgula. Saem na ficha')}${cp('Observação', area('obs', ped && ped.carga ? 'Carga: ' + ped.carga : ''))}</div></details>${horaAgora('Hora da saída', 'quando')}`
     };
   },
   dados(f, arg) {
@@ -75,7 +75,9 @@ FOLHAS.saida = {
     if (!d.dest.trim()) throw new Error('Informe o destino.'); if (kmS == null) throw new Error('Informe o hodômetro.');
     if (faltam.length) throw new Error(faltam.length === B.cfg.checklist.length ? 'Faça a vistoria: toque em Tudo certo ou marque o problema.' : 'Falta conferir: ' + faltam.join(', ') + '.');
     const vago = pb.find(p => !p.o); if (vago) throw new Error('Escreva qual é o problema em ' + vago.n.toLowerCase() + '.');
-    const r = await Faz.saida({ vtr: v.id, mot: m.id, dest: d.dest.trim(), miss: d.miss.trim(), sec: d.sec.trim(), aut: d.aut.trim(), pax: inteiro(d.pax) || 0, prev: d.prev, saida: d.quando, kmS, cbS: +d.cb, pb, obs: d.obs.trim(), lib: { quem: d.libq.trim(), motivo: d.libm.trim() }, ped: arg.startsWith('ped-') ? arg.slice(4) : null });
+    const nomes = d.paxn.split(/[,;]/).map(x => x.trim()).filter(Boolean);
+    if (inteiro(d.pax) != null && nomes.length > inteiro(d.pax)) throw new Error('Há mais nomes do que a quantidade de passageiros. Confira os dois.');
+    const r = await Faz.saida({ vtr: v.id, mot: m.id, dest: d.dest.trim(), miss: d.miss.trim(), sec: d.sec.trim(), aut: d.aut.trim(), pax: inteiro(d.pax) ?? nomes.length, paxN: nomes.join(', '), prev: d.prev, saida: d.quando, kmS, cbS: +d.cb, pb, obs: d.obs.trim(), lib: { quem: d.libq.trim(), motivo: d.libm.trim() }, ped: arg.startsWith('ped-') ? arg.slice(4) : null });
     U.filtro = ''; saiu = { id: r.mov.id, desfaz: r.desfaz };
     return { depois: () => Folha.abre('pdf', r.mov.mes + '.' + r.mov.id) };
   }
@@ -194,7 +196,7 @@ FOLHAS.avaria = {
 FOLHAS.pedido = {
   monta(id) {
     const p = B.ped[id] || {};
-    return { titulo: p.id ? 'Alterar pedido ' + p.num : 'Novo pedido de viatura', botao: p.id ? 'Guardar' : 'Registrar pedido', corpo: `<div class="par">${cp('Seção', inp('sec', p.sec, 'list="l-sec" maxlength="40"'))}${cp('Quem pede', inp('quem', p.quem, 'maxlength="60"'))}</div>${lista('l-sec', secoes())}${cp('Destino', inp('dest', p.dest, 'list="l-dest" maxlength="80"'))}${lista('l-dest', destinos())}${cp('Missão', inp('fin', p.fin, 'list="l-miss" maxlength="80"'))}${lista('l-miss', missoes())}<div class="par dt">${cpDH('Ida', 'ida', p.ida)}${cpDH('Volta', 'volta', p.volta)}</div><div class="par">${cp('Passageiros', inp('pax', p.pax, numero), 'Sem contar o motorista')}${cp('Carga', inp('carga', p.carga, 'maxlength="100"'), 'Se houver')}</div>` };
+    return { titulo: p.id ? 'Alterar pedido ' + p.num : 'Novo pedido de viatura', botao: p.id ? 'Guardar' : 'Registrar pedido', corpo: `<div class="par">${cp('Seção', inp('sec', p.sec, 'list="l-sec" maxlength="40"'))}${cp('Quem pede', inp('quem', p.quem, 'maxlength="60"'))}</div>${lista('l-sec', secoes())}${cp('Destino', inp('dest', p.dest, 'list="l-dest" maxlength="80"'))}${lista('l-dest', destinos())}${cp('Missão', inp('fin', p.fin, 'list="l-miss" maxlength="80"'))}${lista('l-miss', missoes())}<div class="par dt">${cpDH('Ida', 'ida', p.ida)}${cpDH('Volta', 'volta', p.volta)}</div><div class="par">${cp('Quantos passageiros', inp('pax', p.pax, numero), 'Sem contar o motorista')}${cp('Carga', inp('carga', p.carga, 'maxlength="100"'), 'Se houver')}</div>` };
   },
   muda(f, id, ev) { if (ev && ev.target.name === 'ida' && f.ida.value && (!f.volta.value || f.volta.value <= f.ida.value)) { f.volta.value = R.maisMin(f.ida.value, 180); avisaMuda(f, 'volta'); } },
   async envia(f, id) { const d = le(f), r = await Faz.pedido({ ...(id && B.ped[id] ? { id } : {}), sec: d.sec.trim(), quem: d.quem.trim(), dest: d.dest.trim(), fin: d.fin.trim(), ida: d.ida, volta: d.volta, pax: inteiro(d.pax) || 0, carga: d.carga.trim() }); U.seg.ped = 'pendente'; return r; }
