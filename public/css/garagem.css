@@ -303,7 +303,8 @@ legend{padding:0}.conf:empty{display:none}
 input[type=date],input[type=time],input[type=datetime-local]{appearance:none;-webkit-appearance:none}input::-webkit-date-and-time-value{text-align:left}
 @media(max-width:639px){.sogrande{display:none!important}}
 .sover .grava{display:none!important}.sover #barra .sai{opacity:.35}
-@media(max-width:520px){.par.dt{grid-template-columns:minmax(0,1fr);gap:18px}.par.dt>.cp{grid-row:auto;grid-template-rows:none;gap:6px}}
+.par.dt{grid-template-columns:minmax(0,1fr);gap:18px}.par.dt>.cp{grid-row:auto;grid-template-rows:none;gap:6px}
+.dh{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px}.dh .hr{font-variant-numeric:tabular-nums}
 fieldset{border:0;padding:0;margin:0;display:grid;gap:0}
 .ck{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .ck .op{display:flex;border:1.5px solid var(--borda);border-radius:11px;overflow:hidden}

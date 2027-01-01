@@ -105,3 +105,8 @@ test('Planilha sem cabeçalho e motoristas', () => {
   a.deepEqual([m.linhas[0].posto, m.linhas[0].guerra, m.linhas[0].cat, m.linhas[0].val], ['S2', 'Moura', 'AB', '2028-05-10']); a.equal(m.avisos.length, 1);
 });
 test('Números brasileiros', () => { a.equal(R.lerNum('45.210'), 45210); a.equal(R.lerNum('45.210,50'), 45210.5); a.equal(R.lerNum('38,5 L'), 38.5); a.equal(R.lerNum('1.234.567'), 1234567); a.equal(R.lerNum('38.5'), 38.5); a.equal(R.lerNum(''), null); });
+test('Hora digitada', () => {
+  for (const [t, v] of [['1907', '19:07'], ['19:07', '19:07'], ['19h07', '19:07'], ['730', '07:30'], ['7:30', '07:30'], ['0000', '00:00'], ['2400', ''], ['1275', ''], ['12:3', ''], ['19', ''], ['', '']]) a.equal(R.lerHora(t), v, t);
+  a.equal(R.lerHora('19', true), '19:00'); a.equal(R.lerHora('25', true), ''); a.equal(R.lerHora('', true), '');
+  for (const [t, v] of [['19', '19'], ['190', '19:0'], ['1907', '19:07'], ['730', '7:30'], ['7:300', '7:300'], ['12:30', '12:30']]) a.equal(R.poeDoisPontos(t), v, t);
+});

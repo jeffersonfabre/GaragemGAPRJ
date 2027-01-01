@@ -56,10 +56,10 @@ const Arquivos = (() => {
 
   /* ---------- PDF ---------- */
   const AZUL = [11, 35, 64];
-  function topo(d, titulo, sub) {
+  function topo(d, titulo, sub, limpo) {
     const L = d.internal.pageSize.getWidth();
     d.setFillColor(...AZUL); d.rect(0, 0, L, 22, 'F'); d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(16); d.text(titulo, 14, 10.5); d.setFont('helvetica', 'normal'); d.setFontSize(10.5); d.text(sub, 14, 17); d.setTextColor(20);
-    if (exemplo()) { d.setFont('helvetica', 'bold'); d.setFontSize(9); d.setTextColor(255); d.text('DADOS DE EXEMPLO, SEM VALOR DE REGISTRO', L - 14, 17, { align: 'right' }); d.setFont('helvetica', 'normal'); d.setTextColor(20); }
+    if (exemplo() && !limpo) { d.setFont('helvetica', 'bold'); d.setFontSize(9); d.setTextColor(255); d.text('DADOS DE EXEMPLO, SEM VALOR DE REGISTRO', L - 14, 17, { align: 'right' }); d.setFont('helvetica', 'normal'); d.setTextColor(20); }
     return 30;
   }
   function pes(d) { const n = d.getNumberOfPages(), L = d.internal.pageSize.getWidth(), A = d.internal.pageSize.getHeight(); for (let i = 1; i <= n; i++) { d.setPage(i); d.setFontSize(8.5); d.setTextColor(110); d.text(`${NOME}, gerado em ${dh(agora())}. Desenvolvido por DomDevLabs, domdevlabs@gmail.com`, 14, A - 7); d.text(i + ' de ' + n, L - 14, A - 7, { align: 'right' }); } }
@@ -87,7 +87,18 @@ const Arquivos = (() => {
     d.autoTable({ ...est, startY: d.lastAutoTable.finalY + 6, theme: 'grid', alternateRowStyles: {}, head: [['', 'Data e hora', 'Hodômetro', 'Combustível', 'Graduado de dia']], body: [['Saída', dh(m.saida), R.num(m.kmS) + ' km', R.FRACAO[m.cbS], m.despS], ['Chegada', dh(m.retorno), m.kmR != null ? R.num(m.kmR) + ' km' : '', m.cbR != null ? R.FRACAO[m.cbR] : '', m.despR || '']], styles: { ...est.styles, minCellHeight: 10, valign: 'middle' } });
     d.setFontSize(10.5); let k = d.lastAutoTable.finalY + 10; d.text('Alterações observadas na missão:', 14, k); d.setDrawColor(170); for (let i = 1; i <= 5; i++) d.line(14, k + i * 9, 196, k + i * 9);
     assina(d, k + 50, ['Motorista', 'Graduado de dia']); pes(d);
-    return salva(nomePdf(`Ficha ${m.reg} ${m.saida.slice(0, 10)}`), d.output('arraybuffer'));
+    return { nome: nomePdf(`Ficha ${m.reg} ${m.saida.slice(0, 16).replace('T', ' ').replace(':', 'h')}`), dados: d.output('arraybuffer') };
+  }
+  /* mesma ordem dos campos da tela, para passar do papel para o sistema sem procurar */
+  async function branco() {
+    const d = await pdf(), y = topo(d, 'Ficha de saída de viatura', `${B.cfg.om}. Preencher à mão quando faltar internet`, true), g = { ...est, theme: 'grid', alternateRowStyles: {}, styles: { ...est.styles, lineColor: 120, minCellHeight: 8.5, valign: 'middle' } }, rot = { fontStyle: 'bold', cellWidth: 36 }, dia = '___/___/______', hr = '____:____', tq = 'Vazio  1/8  1/4  3/8  1/2  5/8  3/4  7/8  Cheio';
+    d.autoTable({ ...g, startY: y - 3, body: [['Viatura (REG FAB)', '', 'Placa', ''], ['Motorista', '', 'Passageiros', ''], ['Destino', { content: '', colSpan: 3 }], ['Missão', '', 'Seção atendida', ''], ['Previsão de volta', `${dia}   ${hr}`, 'Autorização', '']], columnStyles: { 0: rot, 1: { cellWidth: 63 }, 2: { ...rot, cellWidth: 30 } } });
+    d.autoTable({ ...g, startY: d.lastAutoTable.finalY + 4, head: [['Vistoria com o motorista', 'Certo', 'Problema', 'O que foi']], body: B.cfg.checklist.map(x => [x.n, '', '', '']), styles: { ...g.styles, minCellHeight: 7 }, columnStyles: { 0: { cellWidth: 62 }, 1: { cellWidth: 16 }, 2: { cellWidth: 20 } }, didDrawCell: c => { if (c.section === 'body' && (c.column.index === 1 || c.column.index === 2)) { d.setDrawColor(60); d.rect(c.cell.x + c.cell.width / 2 - 1.8, c.cell.y + c.cell.height / 2 - 1.8, 3.6, 3.6); } } });
+    d.autoTable({ ...g, startY: d.lastAutoTable.finalY + 4, head: [['', 'Saída', 'Chegada']], body: [['Data e hora', `${dia}   ${hr}`, `${dia}   ${hr}`], ['Hodômetro', { content: 'km', styles: { halign: 'right' } }, { content: 'km', styles: { halign: 'right' } }], ['Combustível (circule)', tq, tq], ['Graduado de dia', '', '']], columnStyles: { 0: rot, 1: { cellWidth: 73 }, 2: { cellWidth: 73 } }, didParseCell: c => { if (c.section === 'body' && c.row.index === 2 && c.column.index) c.cell.styles.fontSize = 8.2; } });
+    d.setFontSize(10); d.setTextColor(20); let k = d.lastAutoTable.finalY + 7; d.text('Problemas ou alterações na missão:', 14, k); d.setDrawColor(150); for (let i = 1; i <= 3; i++) d.line(14, k + i * 8, 196, k + i * 8);
+    assina(d, k + 26, ['Motorista', 'Graduado de dia']);
+    k = d.internal.pageSize.getHeight() - 14; d.setFontSize(10); d.text(`Lançado no sistema em ${dia}   ${hr}   por ______________________________`, 14, k);
+    pes(d); return { nome: nomePdf(`Ficha em branco ${B.cfg.om}`).replace(' exemplo', ''), dados: d.output('arraybuffer') };
   }
   async function servico(t) {
     for (const m of new Set([t.de.slice(0, 7), t.ate.slice(0, 7)])) await B.carrega(m);
@@ -104,5 +115,5 @@ const Arquivos = (() => {
     return salva(nomePdf(`Passagem de serviço ${t.ate.slice(0, 10)}`), d.output('arraybuffer'));
   }
   async function copia() { const o = await B.copiaTudo(); if (exemplo()) o.exemplo = true; return salva(`${NOME} copia ${hoje()}${exemplo() ? ' exemplo' : ''}.json`, JSON.stringify(o)); }
-  return { excel, lePlanilha, mapa, condutores, ficha, servico, copia };
+  return { excel, lePlanilha, mapa, condutores, ficha, branco, servico, copia, salva };
 })();

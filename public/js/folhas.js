@@ -26,7 +26,7 @@ FOLHAS.rapida = {
     const estado = v.estado === 'baixada' ? `<div class="cartaz"><span>${pilula(v)} há ${R.duracao(R.minEntre(v.baixa.desde, a))}</span><span class="reg">${h(v.baixa.motivo)}</span><span>${h(v.baixa.oficina || 'Oficina não informada')}${v.baixa.prev ? ', previsão ' + R.dBR(v.baixa.prev) : ''}</span></div>`
       : m ? `<div class="cartaz"><span>${pilula(v)}</span><span class="reg">${h(m.motNome)}, ${h(m.dest)}</span><span>${m.miss ? h(m.miss) + '. ' : ''}Saiu ${R.quando(m.saida, a)} com ${R.num(m.kmS)} km, volta ${R.quando(m.prev, a)}${atrasada(v, a) ? ` <span class="al3">(${R.duracao(R.minEntre(m.prev, a))} de atraso)</span>` : ''}</span></div>`
       : res ? `<div class="cartaz"><span><span class="pil rua">${ic('agenda')}Reservada</span></span><span class="reg">${R.quando(res.ida, a)}, ${h(res.dest)}</span><span>${h(R.nomeMot(B.mot[res.mot]))}, pedido ${res.num}</span></div>` : '';
-    const acao = v.estado === 'baixada' ? b('folha:servico:' + id, 'Liberar viatura', '') : m ? b('folha:retorno:' + id, 'Registrar retorno', '') : res ? b('folha:saida:ped-' + res.id, 'Dar saída do pedido', '') + b('folha:saida:' + id, 'Outra saída') : b('folha:saida:' + id, ic('chave') + 'Registrar saída', '');
+    const acao = v.estado === 'baixada' ? b('folha:servico:' + id, 'Liberar viatura', '') : m ? b('folha:retorno:' + id, 'Registrar retorno', '') + `<button type="button" class="b v" data-a="folha:pdf:${m.mes}.${m.id}">${ic('texto')}Ficha em PDF</button>` : res ? b('folha:saida:ped-' + res.id, 'Dar saída do pedido', '') + b('folha:saida:' + id, 'Outra saída') : b('folha:saida:' + id, ic('chave') + 'Registrar saída', '');
     return {
       carro: v, titulo: h(v.reg) + ' ' + h(v.modelo), sub: `Vaga ${v.g}, placa ${h(v.placa || 'não informada')}, ${h(R.tipoNome(v.tipo)).toLowerCase()}`,
       corpo: `${estado}<div class="chips" style="display:grid;grid-template-columns:repeat(${m || v.estado === 'baixada' || !res ? 1 : 2},minmax(0,1fr))">${acao}</div>
@@ -47,7 +47,7 @@ FOLHAS.saida = {
       ${cp('Motorista', selec('mot', opcoesMot(ped ? ped.mot : '', v)))}
       ${cp('Destino', inp('dest', ped ? ped.dest : '', 'list="l-dest" maxlength="80"'))}${lista('l-dest', destinos())}
       <div class="par">${cp('Missão', inp('miss', ped ? ped.fin : '', 'list="l-miss" maxlength="80"'))}${cp('Seção atendida', inp('sec', ped ? ped.sec : '', 'list="l-sec" maxlength="40"'))}</div>${lista('l-miss', missoes())}${lista('l-sec', secoes())}
-      <div class="gr cp">${cp('Previsão de volta', inp('prev', ped && ped.volta > agora() ? ped.volta : '', 'type="datetime-local"'))}<div class="chips"><button type="button" data-a="prev:60">1 hora</button><button type="button" data-a="prev:120">2 horas</button><button type="button" data-a="prev:240">4 horas</button><button type="button" data-a="prev:fim">Fim do expediente</button></div></div>
+      <div class="gr cp">${cpDH('Previsão de volta', 'prev', ped && ped.volta > agora() ? ped.volta : '')}<div class="chips"><button type="button" data-a="prev:60">1 hora</button><button type="button" data-a="prev:120">2 horas</button><button type="button" data-a="prev:240">4 horas</button><button type="button" data-a="prev:fim">Fim do expediente</button></div></div>
       <div class="par">${cp('Hodômetro na saída', inp('km', v ? v.km : '', numero), '', 'km')}<div>${tanque(v && v.cb != null ? v.cb : 4)}</div></div>
       <fieldset><legend>Vistoria com o motorista</legend><div class="chips" style="margin:6px 0 8px"><button type="button" data-a="tudoOk">Tudo certo</button></div>${B.cfg.checklist.map((x, i) => `<div class="ck"><span>${h(x.n)}</span><div class="op"><label><input type="radio" name="ck${i}" value="ok" aria-label="${h(x.n)}: certo">Certo</label><label class="pb"><input type="radio" name="ck${i}" value="pb" aria-label="${h(x.n)}: problema">Problema</label></div><input name="cko${i}" id="f-cko${i}" placeholder="O que foi?" aria-label="O que há com ${h(x.n)}" hidden></div>`).join('')}</fieldset>
       <div class="conf" id="conf" aria-live="polite"></div>
@@ -76,9 +76,42 @@ FOLHAS.saida = {
     if (faltam.length) throw new Error(faltam.length === B.cfg.checklist.length ? 'Faça a vistoria: toque em Tudo certo ou marque o problema.' : 'Falta conferir: ' + faltam.join(', ') + '.');
     const vago = pb.find(p => !p.o); if (vago) throw new Error('Escreva qual é o problema em ' + vago.n.toLowerCase() + '.');
     const r = await Faz.saida({ vtr: v.id, mot: m.id, dest: d.dest.trim(), miss: d.miss.trim(), sec: d.sec.trim(), aut: d.aut.trim(), pax: inteiro(d.pax) || 0, prev: d.prev, saida: d.quando, kmS, cbS: +d.cb, pb, obs: d.obs.trim(), lib: { quem: d.libq.trim(), motivo: d.libm.trim() }, ped: arg.startsWith('ped-') ? arg.slice(4) : null });
-    U.filtro = ''; return r;
+    U.filtro = ''; saiu = { id: r.mov.id, desfaz: r.desfaz };
+    return { depois: () => Folha.abre('pdf', r.mov.mes + '.' + r.mov.id) };
   }
 };
+/* ---------- papel: a ficha da saída, ou a ficha em branco para quando faltar internet ---------- */
+let saiu = null, papel = null;
+FOLHAS.pdf = {
+  monta(arg) {
+    papel = null;
+    const [mes, id] = arg.split('.'), m = id ? (B.mov[mes] || {})[id] : null, nova = m && saiu && saiu.id === id && !m.retorno, bt = (a, i, t, k = 'v') => `<button type="button" class="b ${k}" data-a="${a}" disabled>${ic(i)}${t}</button>`;
+    if (id && !m) return null;
+    return {
+      titulo: !m ? 'Ficha em branco' : nova ? 'Chave entregue' : 'Ficha da saída', sub: m ? `${h(m.reg)}, ${h(m.motNome)}` : 'Para preencher à mão quando faltar internet', carro: m ? B.vtr[m.vtr] : null,
+      antes: nova ? '<button type="button" class="b p" data-a="desfazSaida">Desfazer a saída</button><button type="button" class="b" data-a="fecha">Pronto</button>' : '',
+      corpo: `${m ? `<div class="cartaz"><span class="reg">${h(m.dest)}</span><span>Saiu ${R.quando(m.saida, agora())} com ${R.num(m.kmS)} km, ${m.retorno ? 'voltou ' + R.quando(m.retorno, agora()) : 'volta ' + R.quando(m.prev, agora())}</span></div>` : '<p>Deixe algumas cópias impressas na garagem. Uma folha serve para uma saída e a sua volta.</p>'}
+      <p id="papel" role="status">Gerando o PDF…</p><div class="chips">${bt('papelImprime', 'texto', 'Abrir para imprimir', '')}${bt('papelBaixa', 'desce', 'Baixar PDF')}${bt('papelEnvia', 'sobe', 'Enviar')}</div>
+      <p><small>${m ? 'O motorista leva uma cópia. A ficha continua no sistema: em Relatórios, Saídas, e na ficha da viatura.' : 'Quando a internet voltar, registre a saída e a chegada com as horas que estão no papel.'}</small></p>`
+    };
+  },
+  muda(f, arg, ev) { if (!ev) this.gera(f, arg); },
+  async gera(f, arg) {
+    try {
+      const [mes, id] = arg.split('.'), p = id ? await Arquivos.ficha(B.mov[mes][id]) : await Arquivos.branco(); if (!f.isConnected) return;
+      const arq = new File([p.dados], p.nome, { type: 'application/pdf' }); papel = { ...p, arq, url: URL.createObjectURL(arq) };
+      $('#papel').textContent = 'PDF pronto.';
+      const envia = !!navigator.canShare && navigator.canShare({ files: [arq] });
+      $$('[data-a^=papel]', f).forEach(b => { b.disabled = false; if (b.dataset.a === 'papelEnvia') b.hidden = !envia; });
+    } catch (e) { if (f.isConnected) { const x = $('#papel'); x.className = 'al3'; x.textContent = (arg.includes('.') ? 'A saída foi registrada, mas o PDF não saiu. ' : '') + (e.message || 'Tente de novo.'); } }
+  }
+};
+Object.assign(ACOES, {
+  papelImprime: () => { if (!papel) return; const j = window.open(papel.url, '_blank'); if (!j) { const a = document.createElement('a'); a.href = papel.url; a.download = papel.nome; a.click(); } },
+  papelBaixa: b => roda(async () => { await Arquivos.salva(papel.nome, papel.dados); $('#papel').textContent = 'PDF baixado: ' + papel.nome; return null; }, b),
+  papelEnvia: () => papel && navigator.share({ files: [papel.arq], title: papel.nome }).catch(e => { if (e.name !== 'AbortError') Folha.erro('Não consegui enviar. Baixe o PDF e mande pelo aplicativo.'); }),
+  desfazSaida: async b => { const f = saiu && saiu.desfaz; if (!f) return; const r = await roda(async () => { await f(); return { msg: 'Saída desfeita.' }; }, b); if (r) { saiu = null; Folha.fecha(); avisa(r.msg); } }
+});
 /* ---------- retorno ---------- */
 FOLHAS.retorno = {
   monta(id) {
@@ -108,7 +141,7 @@ FOLHAS.retorno = {
 FOLHAS.corrigir = {
   monta(arg) {
     const [mes, id] = arg.split('.'), m = (B.mov[mes] || {})[id]; if (!m) return null;
-    return { titulo: 'Corrigir saída', sub: `${h(m.reg)}, ${h(m.motNome)}, ${h(m.dest)}`, botao: 'Guardar correção', corpo: `<div class="par">${cp('Hodômetro na saída', inp('kmS', m.kmS, numero))}${cp('Hodômetro na chegada', inp('kmR', m.kmR, numero))}</div><div class="par dt">${cp('Saída', inp('saida', m.saida, 'type="datetime-local"'))}${cp('Chegada', inp('retorno', m.retorno, 'type="datetime-local"'))}</div>${cp('Motivo da correção', inp('motivo', '', 'maxlength="140"'), 'Os valores antigos ficam guardados junto do registro')}` };
+    return { titulo: 'Corrigir saída', sub: `${h(m.reg)}, ${h(m.motNome)}, ${h(m.dest)}`, botao: 'Guardar correção', corpo: `<div class="par">${cp('Hodômetro na saída', inp('kmS', m.kmS, numero))}${cp('Hodômetro na chegada', inp('kmR', m.kmR, numero))}</div><div class="par dt">${cpDH('Saída', 'saida', m.saida)}${cpDH('Chegada', 'retorno', m.retorno)}</div>${cp('Motivo da correção', inp('motivo', '', 'maxlength="140"'), 'Os valores antigos ficam guardados junto do registro')}` };
   },
   envia(f, arg) { const d = le(f), [mes, id] = arg.split('.'); return Faz.corrige(id, mes, { kmS: inteiro(d.kmS), kmR: inteiro(d.kmR), saida: d.saida, retorno: d.retorno, motivo: d.motivo.trim() }); }
 };
@@ -161,9 +194,9 @@ FOLHAS.avaria = {
 FOLHAS.pedido = {
   monta(id) {
     const p = B.ped[id] || {};
-    return { titulo: p.id ? 'Alterar pedido ' + p.num : 'Novo pedido de viatura', botao: p.id ? 'Guardar' : 'Registrar pedido', corpo: `<div class="par">${cp('Seção', inp('sec', p.sec, 'list="l-sec" maxlength="40"'))}${cp('Quem pede', inp('quem', p.quem, 'maxlength="60"'))}</div>${lista('l-sec', secoes())}${cp('Destino', inp('dest', p.dest, 'list="l-dest" maxlength="80"'))}${lista('l-dest', destinos())}${cp('Missão', inp('fin', p.fin, 'list="l-miss" maxlength="80"'))}${lista('l-miss', missoes())}<div class="par dt">${cp('Ida', inp('ida', p.ida, 'type="datetime-local"'))}${cp('Volta', inp('volta', p.volta, 'type="datetime-local"'))}</div><div class="par">${cp('Passageiros', inp('pax', p.pax, numero), 'Sem contar o motorista')}${cp('Carga', inp('carga', p.carga, 'maxlength="100"'), 'Se houver')}</div>` };
+    return { titulo: p.id ? 'Alterar pedido ' + p.num : 'Novo pedido de viatura', botao: p.id ? 'Guardar' : 'Registrar pedido', corpo: `<div class="par">${cp('Seção', inp('sec', p.sec, 'list="l-sec" maxlength="40"'))}${cp('Quem pede', inp('quem', p.quem, 'maxlength="60"'))}</div>${lista('l-sec', secoes())}${cp('Destino', inp('dest', p.dest, 'list="l-dest" maxlength="80"'))}${lista('l-dest', destinos())}${cp('Missão', inp('fin', p.fin, 'list="l-miss" maxlength="80"'))}${lista('l-miss', missoes())}<div class="par dt">${cpDH('Ida', 'ida', p.ida)}${cpDH('Volta', 'volta', p.volta)}</div><div class="par">${cp('Passageiros', inp('pax', p.pax, numero), 'Sem contar o motorista')}${cp('Carga', inp('carga', p.carga, 'maxlength="100"'), 'Se houver')}</div>` };
   },
-  muda(f, id, ev) { if (ev && ev.target.name === 'ida' && f.ida.value && (!f.volta.value || f.volta.value <= f.ida.value)) f.volta.value = R.maisMin(f.ida.value, 180); },
+  muda(f, id, ev) { if (ev && ev.target.name === 'ida' && f.ida.value && (!f.volta.value || f.volta.value <= f.ida.value)) { f.volta.value = R.maisMin(f.ida.value, 180); avisaMuda(f, 'volta'); } },
   async envia(f, id) { const d = le(f), r = await Faz.pedido({ ...(id && B.ped[id] ? { id } : {}), sec: d.sec.trim(), quem: d.quem.trim(), dest: d.dest.trim(), fin: d.fin.trim(), ida: d.ida, volta: d.volta, pax: inteiro(d.pax) || 0, carga: d.carga.trim() }); U.seg.ped = 'pendente'; return r; }
 };
 FOLHAS.decidir = {
@@ -234,7 +267,7 @@ FOLHAS.mot = {
 FOLHAS.multa = {
   monta(id) {
     const u = B.mu[id] || {};
-    return { titulo: u.id ? 'Multa da ' + h(u.reg) : 'Registrar multa', botao: 'Guardar', corpo: `${cp('Viatura', selec('vtr', opcoesVtr(u.vtr || '')))}${cp('Dia e hora da infração', inp('quando', u.quando, 'type="datetime-local"'))}<div class="conf" id="conf" aria-live="polite"></div>${cp('Condutor', selec('mot', opt([['', 'Ainda não identificado'], ...B.todos('mot').sort((a, b) => a.guerra.localeCompare(b.guerra, 'pt-BR')).map(m => [m.id, R.nomeMot(m)])], u.mot)))}<input type="hidden" name="mov" value="${h(u.mov || '')}">${cp('Infração', inp('desc', u.desc, 'maxlength="120"'))}${cp('Local', inp('local', u.local, 'maxlength="120"'))}<div class="par">${cp('Número do auto', inp('auto', u.auto, 'maxlength="30"'))}${cp('Valor', inp('valor', u.valor ? R.num(u.valor, 2) : '', decimal), 'Em reais')}</div><div class="par">${cp('Indicar condutor até', inp('prazo', u.prazo, 'type="date"'))}${cp('Situação', selec('estado', opt(Object.entries(ESTADO_MU), u.estado || 'identificar')))}</div>` };
+    return { titulo: u.id ? 'Multa da ' + h(u.reg) : 'Registrar multa', botao: 'Guardar', corpo: `${cp('Viatura', selec('vtr', opcoesVtr(u.vtr || '')))}${cpDH('Dia e hora da infração', 'quando', u.quando, '')}<div class="conf" id="conf" aria-live="polite"></div>${cp('Condutor', selec('mot', opt([['', 'Ainda não identificado'], ...B.todos('mot').sort((a, b) => a.guerra.localeCompare(b.guerra, 'pt-BR')).map(m => [m.id, R.nomeMot(m)])], u.mot)))}<input type="hidden" name="mov" value="${h(u.mov || '')}">${cp('Infração', inp('desc', u.desc, 'maxlength="120"'))}${cp('Local', inp('local', u.local, 'maxlength="120"'))}<div class="par">${cp('Número do auto', inp('auto', u.auto, 'maxlength="30"'))}${cp('Valor', inp('valor', u.valor ? R.num(u.valor, 2) : '', decimal), 'Em reais')}</div><div class="par">${cp('Indicar condutor até', inp('prazo', u.prazo, 'type="date"'))}${cp('Situação', selec('estado', opt(Object.entries(ESTADO_MU), u.estado || 'identificar')))}</div>` };
   },
   async muda(f, id, ev) {
     const v = f.vtr.value, q = f.quando.value; if (!v || !q || q.length < 16) { pinta($('#conf'), ''); return; }

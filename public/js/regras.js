@@ -366,13 +366,20 @@ function novaViatura(o, g, cfg) {
     estado: 'ok', baixa: null, crlv: o.crlv || '', plano: cfg.plano.map(p => ({ ...p, uKm: null, uData: '' })), cheio: null, mov: null, obs: o.obs || ''
   };
 }
+/* ---------- Hora digitada: 1907, 19:07, 19h07 ou 730. Só "19" vale 19:00 depois que a pessoa sai do campo (fim) ---------- */
+function lerHora(t, fim) {
+  const s = String(t || '').trim().replace(/[hH.,;]/, ':'), m = /^(\d{1,2}):?(\d{2})$/.exec(s) || (fim ? /^(\d{1,2}):?$/.exec(s) : null);
+  return m && +m[1] < 24 && +(m[2] || 0) < 60 ? m[1].padStart(2, '0') + ':' + (m[2] || '00') : '';
+}
+/* põe os dois pontos enquanto se digita */
+const poeDoisPontos = t => { const n = /^\d{3,4}$/.test(t) ? t : /^\d{1,2}:\d{3}$/.test(t) ? t.replace(':', '') : ''; if (!n || n.length > 4) return t; const c = +n.slice(0, 2) > 23 ? 1 : 2; return n.slice(0, c) + ':' + n.slice(c); };
 let conta = 0;
 const uid = p => p + Date.now().toString(36) + (conta++ % 1296).toString(36).padStart(2, '0') + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0');
 
 const R = {
   dia, iso, data, maisMin, maisDias, minEntre, diasEntre, mesMais, num, reais, dBR, hora, mesNome, quando, duracao, plural, norma, FRACAO, COMB, GRUPO, TIPOS, tipoNome, desenhoDe,
   lerReg, cnhServe, PADRAO, statusItem, piorRevisao, statusDoc, conferirSaida, conferirRetorno, nomeMot, consumo, quemEstava, cruza, sugerir, mapaMensal,
-  lerTexto, lerNum, lerData, casarColunas, novaViatura, uid
+  lerTexto, lerNum, lerData, casarColunas, novaViatura, uid, lerHora, poeDoisPontos
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = R; else fora.R = R;
 })(typeof window !== 'undefined' ? window : globalThis);

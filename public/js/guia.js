@@ -6,7 +6,7 @@ const GUIA = {
     passos: [
       ['Assuma o serviço', 'Escreva o seu posto e nome e o do oficial de dia. Eles saem em cada registro até a passagem do serviço.', ['folha:turno', 'Quem está de serviço']],
       ['Confira o quadro', 'Cada vaga é uma viatura. Desenho cheio está na garagem; tracejado, na rua. Toque na vaga para ver a situação e o que dá para fazer.', ['#quadro', 'Abrir o quadro']],
-      ['Entregue a chave', 'Em Registrar saída, escolha a viatura, o motorista, o destino e a previsão de volta. Faça a vistoria junto com o motorista. Com CNH vencida, categoria que não serve ou freio com problema, a chave não sai.', ['folha:saida', 'Registrar saída']],
+      ['Entregue a chave', 'Em Registrar saída, escolha a viatura, o motorista, o destino e a previsão de volta. Faça a vistoria junto com o motorista. Com CNH vencida, categoria que não serve ou freio com problema, a chave não sai. Depois de entregar, a ficha em PDF aparece pronta para imprimir ou mandar ao motorista.', ['folha:saida', 'Registrar saída']],
       ['Receba a chave', 'Na volta, toque na vaga e em Registrar retorno. Digite o hodômetro, marque o tanque e escreva o que o motorista relatar. Cada linha vira uma avaria aberta.'],
       ['Anote abastecimento e pane', 'Abasteceu, registre os litros e o hodômetro: o consumo sai sozinho. Deu pane, baixe a viatura: ela não sai mais até alguém liberar em Oficina.', ['folha:abastecer', 'Abastecer'], ['folha:baixar', 'Baixar viatura']],
       ['Registre os pedidos', 'Quem precisa de viatura para outra hora entra em Pedidos. O oficial de dia aprova e, na hora, você toca em Dar saída: já vem tudo preenchido.', ['folha:pedido', 'Novo pedido']],
@@ -37,7 +37,7 @@ const DUVIDAS = [
   ['Registrei errado', 'Logo depois de gravar aparece Desfazer, por alguns segundos. Se já passou, abra a ficha da viatura, ache a saída e toque em Corrigir. O registro antigo fica guardado, com o motivo.'],
   ['A viatura ou o motorista não pode ser escolhido', 'O motivo aparece ao lado do nome, na própria lista: na rua, baixada, CNH vencida ou categoria que não serve.'],
   ['Esqueci de registrar na hora', 'Registre agora e mude a hora em Hora da saída ou Hora da chegada, no fim da janela.'],
-  ['Caiu a internet', 'O aviso aparece no alto da tela e nada é gravado até a conexão voltar. Anote no papel e registre depois, com a hora certa.'],
+  ['Caiu a internet', 'O aviso aparece no alto da tela e nada é gravado até a conexão voltar. Preencha a Ficha em branco à mão e registre depois, com as horas do papel. Deixe algumas impressas na garagem: sem internet não dá para gerar.', '<button class="b v" data-a="folha:pdf">Imprimir a ficha em branco</button>'],
   ['Outra pessoa está usando ao mesmo tempo', 'Pode. O que uma registra aparece na tela da outra, e a mesma chave não sai duas vezes.']
 ];
 TELAS.ajuda = {
@@ -48,6 +48,6 @@ TELAS.ajuda = {
     return `<div class="perfis" role="group" aria-label="Perfil">${Object.entries(GUIA).map(([id, x]) => `<button class="perfil" data-a="seg:guia:${id}" aria-pressed="${id === p}"><span class="ci c-neutro">${ic(x.ic)}</span><span><b>${x.nome}</b><small>${x.faz}</small></span></button>`).join('')}</div>
     <div class="duas"><section class="guia" data-k="guia-${p}"><h2>${g.titulo}</h2><ol>${g.passos.map(([t, d, ...bs]) => `<li><h3>${t}</h3><p>${d}</p>${bs.length ? `<div class="chips">${bs.map(botao).join('')}</div>` : ''}</li>`).join('')}</ol></section>
     <div><section class="amostras"><h2>Como ler o quadro</h2>${LEITURA.map(([cls, icone, desenho, reg, nome, pe, t, d], i) => `<div><div class="g fixa ${cls}" aria-hidden="true"><span class="n">${i + 1}</span>${ic(icone, 'sg')}<svg class="carro" viewBox="0 0 96 44"><use href="#c-${desenho}"/></svg><b>${reg}</b><i>${nome}</i>${pe}</div><p><b>${t}</b>${d}</p></div>`).join('')}</section>
-    <section class="duvidas"><h2>Se acontecer</h2>${[...DUVIDAS, ...(window.Nuvem ? [['Esqueci a senha', 'Peça uma nova ao administrador do sistema.']] : [])].map(([t, d]) => `<details><summary>${t}</summary><p>${d}</p></details>`).join('')}</section>${window.Nuvem && B.eu ? `<section style="padding-bottom:18px"><h2>Treinar</h2><p style="margin-bottom:12px">A demonstração tem viaturas inventadas e não salva nada. Dá para mexer à vontade.</p><a class="b v" href="?demo#quadro" target="_blank" rel="noopener">Abrir a demonstração</a></section>` : ''}</div></div>`;
+    <section class="duvidas"><h2>Se acontecer</h2>${[...DUVIDAS, ...(window.Nuvem ? [['Esqueci a senha', 'Peça uma nova ao administrador do sistema.']] : [])].map(([t, d, b]) => `<details><summary>${t}</summary><p>${d}</p>${b ? `<div style="padding-bottom:16px">${b}</div>` : ''}</details>`).join('')}</section>${window.Nuvem && B.eu ? `<section style="padding-bottom:18px"><h2>Treinar</h2><p style="margin-bottom:12px">A demonstração tem viaturas inventadas e não salva nada. Dá para mexer à vontade.</p><a class="b v" href="?demo#quadro" target="_blank" rel="noopener">Abrir a demonstração</a></section>` : ''}</div></div>`;
   }
 };

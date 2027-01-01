@@ -1,6 +1,6 @@
 /* Peças usadas por todas as telas: desenho sem piscar, janela, avisos, navegação. */
 'use strict';
-const VERSAO = '1.2.3', NOME = 'GaragemGAPRJ';
+const VERSAO = '1.3.0', NOME = 'GaragemGAPRJ';
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -98,7 +98,7 @@ async function roda(f, botao) {
 }
 
 /* ---------- janela: um formulário por vez ---------- */
-const SO_LER = new Set(['rapida', 'mais', 'conta', 'senha']);
+const SO_LER = new Set(['rapida', 'mais', 'conta', 'senha', 'pdf']);
 const Folha = {
   nome: null, arg: '',
   abre(nome, arg = '', valores) {
@@ -115,7 +115,7 @@ const Folha = {
       ev.preventDefault(); if (!f.envia) return;
       const b = $('#f-envia'); if (b.getAttribute('aria-busy') === 'true' || b.disabled) return;
       b.setAttribute('aria-busy', 'true'); this.erro('');
-      try { const r = await f.envia(form, arg); if (r === false) return; this.fecha(); if (r && r.msg) avisa(r.msg + (r.alerta && r.alerta.length ? ' ' + r.alerta.join(' ') : ''), r.desfaz); if (r && r.depois) r.depois(); } catch (e) { this.erro(e.message || 'Algo deu errado.'); } finally { b.removeAttribute('aria-busy'); }
+      try { conferemDH(form); const r = await f.envia(form, arg); if (r === false) return; this.fecha(); if (r && r.msg) avisa(r.msg + (r.alerta && r.alerta.length ? ' ' + r.alerta.join(' ') : ''), r.desfaz); if (r && r.depois) r.depois(); } catch (e) { this.erro(e.message || 'Algo deu errado.'); } finally { b.removeAttribute('aria-busy'); }
     });
     if (!dlg.open) dlg.showModal();
     if (f.muda) f.muda(form, arg, null);
@@ -130,6 +130,7 @@ function repoe(form, val) {
     const v = [].concat(val[el.name]);
     if (el.type === 'checkbox' || el.type === 'radio') el.checked = v.includes(el.value); else el.value = v[0];
   }
+  $$('[data-dh]', form).forEach(mostraDH);
 }
 
 /* ---------- campos ---------- */
@@ -143,7 +144,28 @@ const lista = (id, l) => `<datalist id="${id}">${[...new Set(l.filter(Boolean))]
 const grupo = (t, l, sel) => l.length ? `<optgroup label="${h(t)}">${opt(l, sel)}</optgroup>` : '';
 const tanque = (v, rot = 'Combustível') => `<div class="gas"><div class="lin"><b>${rot}</b><output id="f-cb-t">${R.FRACAO[v]}</output></div><input type="range" id="f-cb" name="cb" min="0" max="8" step="1" value="${v}" style="--p:${v * 12.5}%" aria-label="${rot}, em oitavos do tanque"><div class="esc"><span>Vazio</span><span>1/2</span><span>Cheio</span></div></div>`;
 document.addEventListener('input', e => { if (e.target.id === 'f-cb') { e.target.style.setProperty('--p', e.target.value * 12.5 + '%'); $('#f-cb-t').textContent = R.FRACAO[e.target.value]; e.target.setAttribute('aria-valuetext', R.FRACAO[e.target.value]); } });
-const horaAgora = (rot, n) => `<details><summary>${rot}: agora (mudar)</summary>${inp(n, '', 'type="datetime-local" aria-label="' + rot + '"')}</details>`;
+const horaAgora = (rot, n) => `<details><summary>${rot}: agora (mudar)</summary>${diaHora(n, '', rot)}</details>`;
+
+/* ---------- dia e hora: o dia pelo calendário, a hora digitada. O valor que vale é o do campo escondido ---------- */
+const diaHora = (n, v, rot, dia = hoje()) => `<span class="dh" data-dh><input type="hidden" id="f-${n}" name="${n}" value="${h(v || '')}"><input type="date" value="${v ? v.slice(0, 10) : dia}" aria-label="${rot}: dia"><input class="hr" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="hh:mm" value="${v ? v.slice(11, 16) : ''}" aria-label="${rot}: hora, 4 números"></span>`;
+const cpDH = (rot, ...x) => `<div class="cp"><span>${rot}</span>${diaHora(x[0], x[1], rot, x[2])}</div>`;
+let juntando = null;
+function juntaDH(el, fim) {
+  const [val, dia, hr] = el.children, t = R.lerHora(hr.value, fim), novo = dia.value && t ? dia.value + 'T' + t : '';
+  if (fim && t) hr.value = t;
+  el.dataset.falta = novo || (!hr.value.trim() && dia.value === dia.defaultValue) ? '' : !hr.value.trim() ? 'Digite a hora.' : !t ? 'Confira a hora: digite 4 números, como 1907.' : 'Escolha o dia.';
+  if (val.value !== novo) { val.value = novo; juntando = el; try { val.dispatchEvent(new Event('input', { bubbles: true })); } finally { juntando = null; } }
+}
+function mostraDH(el) { const [val, dia, hr] = el.children; if (val.value) { dia.value = val.value.slice(0, 10); hr.value = val.value.slice(11, 16); } el.dataset.falta = ''; }
+function conferemDH(form) { for (const el of $$('[data-dh]', form)) { juntaDH(el, true); if (el.dataset.falta) { const d = el.closest('details'); if (d) d.open = true; el.children[2].focus(); throw new Error(el.dataset.falta); } } }
+/* na captura, para o valor já estar pronto quando a janela reage ao que foi digitado */
+document.addEventListener('input', e => {
+  const el = e.target.closest && e.target.closest('[data-dh]'); if (!el) return;
+  if (e.target.type === 'hidden') { if (juntando !== el) mostraDH(el); return; }
+  if (e.target.classList.contains('hr') && !/^delete/.test(e.inputType || '') && e.target.selectionStart === e.target.value.length) e.target.value = R.poeDoisPontos(e.target.value);
+  juntaDH(el);
+}, true);
+document.addEventListener('change', e => { const el = e.target.closest && e.target.closest('[data-dh]'); if (el && e.target.type !== 'hidden') juntaDH(el, true); }, true);
 
 /* ---------- consultas que várias telas usam ---------- */
 const ativas = () => B.todos('vtr').filter(v => v.estado !== 'inativa').sort((a, b) => a.g - b.g);

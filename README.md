@@ -14,6 +14,8 @@ Demonstração, com viaturas inventadas e sem login: https://garagemgaprj.vercel
 | Oficial de dia | Faz o mesmo e decide os pedidos |
 | Administrador | Faz tudo, muda os ajustes e cria os acessos |
 
+Cada saída gera uma ficha em PDF, refeita a partir do registro sempre que alguém pede. Em Relatórios há a **Ficha em branco**, para preencher à mão quando faltar internet.
+
 O botão **Como usar**, no alto da tela, tem o passo a passo de cada perfil.
 
 O que cada perfil não pode é conferido no banco, não só na tela. Ter conta no Supabase não basta: só entra quem o administrador incluiu em Ajustes, Acessos.
