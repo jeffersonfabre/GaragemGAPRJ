@@ -1,12 +1,12 @@
 /* Peças usadas por todas as telas: desenho sem piscar, janela, avisos, navegação. */
 'use strict';
-const VERSAO = '1.3.0', NOME = 'GaragemGAPRJ';
+const VERSAO = '1.4.0', NOME = 'GaragemGAPRJ';
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ic = (n, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const carro = v => `<svg class="carro" viewBox="0 0 96 44" aria-hidden="true"><use href="#c-${v ? R.desenhoDe(v) : 'sedan'}"/></svg>`;
-const simbolo = '<svg class="carro" viewBox="0 0 96 44" aria-hidden="true"><use href="#c-suv"/></svg>';
+const simbolo = '<img src="img/brasao-gaprj.svg" width="1624" height="1968" alt="">'; /* brasão do GAP-RJ */
 const iniciais = n => String(n || '').split(/[\s@.]+/).filter(x => /\p{L}/u.test(x) && !/^(d[aeo]s?|e)$/i.test(x)).slice(-2).map(x => x.match(/\p{L}/u)[0].toUpperCase()).join('');
 const agora = () => R.iso(new Date()), hoje = () => agora().slice(0, 10);
 const TELAS = {}, FOLHAS = {}, ACOES = {};

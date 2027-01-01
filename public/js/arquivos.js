@@ -9,7 +9,9 @@ const Arquivos = (() => {
   };
   const poe = u => postas[u] = postas[u] || new Promise((ok, nao) => { const s = document.createElement('script'); s.src = CDN + u; s.integrity = 'sha512-' + ASSINA[u]; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => { delete postas[u]; nao(new Error('Não consegui baixar o gerador de arquivos. Confira a internet e tente de novo.')); }; document.head.append(s); });
   const excelLib = async () => { await poe('xlsx/0.18.5/xlsx.full.min.js'); return window.XLSX; };
-  async function pdf(deitado) { await poe('jspdf/2.5.1/jspdf.umd.min.js'); await poe('jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'); return new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: deitado ? 'landscape' : 'portrait' }); }
+  let brasao = null; /* vai no alto dos PDFs; se não carregar, o PDF sai sem ele */
+  const pegaBrasao = async () => { if (!brasao) try { const r = await fetch('img/brasao-gaprj.png'); if (r.ok) brasao = new Uint8Array(await r.arrayBuffer()); } catch { /* segue sem o brasão */ } };
+  async function pdf(deitado) { await pegaBrasao(); await poe('jspdf/2.5.1/jspdf.umd.min.js'); await poe('jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'); return new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: deitado ? 'landscape' : 'portrait' }); }
   const exemplo = () => B.modo !== 'nuvem';
 
   async function salva(nome, dados) {
@@ -57,8 +59,8 @@ const Arquivos = (() => {
   /* ---------- PDF ---------- */
   const AZUL = [11, 35, 64];
   function topo(d, titulo, sub, limpo) {
-    const L = d.internal.pageSize.getWidth();
-    d.setFillColor(...AZUL); d.rect(0, 0, L, 22, 'F'); d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(16); d.text(titulo, 14, 10.5); d.setFont('helvetica', 'normal'); d.setFontSize(10.5); d.text(sub, 14, 17); d.setTextColor(20);
+    const L = d.internal.pageSize.getWidth(), x = brasao ? 33 : 14;
+    d.setFillColor(...AZUL); d.rect(0, 0, L, 22, 'F'); d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(16); if (brasao) d.addImage(brasao, 'PNG', 14, 2, 14.9, 18, 'brasao', 'FAST'); d.text(titulo, x, 10.5); d.setFont('helvetica', 'normal'); d.setFontSize(10.5); d.text(sub, x, 17); d.setTextColor(20);
     if (exemplo() && !limpo) { d.setFont('helvetica', 'bold'); d.setFontSize(9); d.setTextColor(255); d.text('DADOS DE EXEMPLO, SEM VALOR DE REGISTRO', L - 14, 17, { align: 'right' }); d.setFont('helvetica', 'normal'); d.setTextColor(20); }
     return 30;
   }
