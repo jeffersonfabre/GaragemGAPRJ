@@ -5,6 +5,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const FIM = '@garagemgaprj.invalid' // domínio que não existe e que nenhum outro sistema do projeto usa
+// Quem entra com o próprio e-mail também ganha uma conta só da garagem: ana@x.com vira ana=x.com@garagemgaprj.invalid.
+// Assim o administrador daqui cria e troca a senha sem tocar na conta que a pessoa tenha em outro sistema.
+const interno = (u: string) => u.replace('@', '=') + FIM
+const visivel = (e: string) => { const u = e.slice(0, -FIM.length), i = u.lastIndexOf('='); return i < 0 ? u : u.slice(0, i) + '@' + u.slice(i + 1) }
 class Erro extends Error {}
 const exige = (ok: unknown, m: string) => { if (!ok) throw new Erro(m) }
 
@@ -39,20 +43,38 @@ Deno.serve(async (req) => {
 
     if (b.acao === 'criar') {
       const usuario = String(b.usuario || '').trim().toLowerCase(), nome = String(b.nome || '').trim(), papel = String(b.papel || '')
-      exige(/^[a-z0-9][a-z0-9._-]{2,29}$/.test(usuario) && !/[._-]$|[._-]{2}/.test(usuario), 'O usuário precisa ter de 3 a 30 letras ou números, sem espaço. Pode usar ponto e traço no meio.')
+      if (usuario.includes('@')) {
+        exige(usuario.length <= 200 && /^[a-z0-9][a-z0-9._+-]*@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(usuario) && !usuario.endsWith('.invalid'), 'Confira o e-mail.')
+        const ja = await sb.from('gar_membros').select('email').eq('email', usuario).maybeSingle()
+        if (ja.error) throw ja.error
+        exige(!ja.data, 'Este e-mail já está incluído. Toque no nome da pessoa, em Acessos, e crie a senha provisória.')
+      } else exige(/^[a-z0-9][a-z0-9._-]{2,29}$/.test(usuario) && !/[._-]$|[._-]{2}/.test(usuario), 'O usuário precisa ter de 3 a 30 letras ou números, sem espaço. Pode usar ponto e traço no meio.')
       exige(nome.length >= 1 && nome.length <= 80, 'Informe o nome.')
       exige(['graduado', 'oficial', 'admin'].includes(papel), 'Escolha o perfil.')
-      const senha = provisoria(), r = await sb.auth.admin.createUser({ email: usuario + FIM, password: senha, email_confirm: true, user_metadata: { nome, trocar_senha: true } })
+      const senha = provisoria(), r = await sb.auth.admin.createUser({ email: interno(usuario), password: senha, email_confirm: true, user_metadata: { nome, trocar_senha: true } })
       if (r.error) throw /already|exists/i.test(r.error.message + r.error.code) ? new Erro('Já existe um acesso com esse usuário. Escolha outro.') : r.error
-      const m = await sb.from('gar_membros').insert({ email: usuario + FIM, nome, papel, user_id: r.data.user.id, criado_por: user!.email!.toLowerCase() })
+      const m = await sb.from('gar_membros').insert({ email: interno(usuario), nome, papel, user_id: r.data.user.id, criado_por: user!.email!.toLowerCase() })
       if (m.error) { await sb.auth.admin.deleteUser(r.data.user.id); throw m.error }
       return resp({ usuario, senha })
+    }
+    // Pessoa incluída pelo e-mail, que entraria com a conta própria: passa a entrar com o mesmo e-mail e uma senha só da garagem.
+    if (b.acao === 'converter') {
+      exige(email !== user!.email!.toLowerCase(), 'Você já entra com a sua própria conta.')
+      exige(!email.endsWith(FIM), 'Esta pessoa já tem senha da garagem.')
+      const p = await sb.from('gar_membros').select('nome').eq('email', email).maybeSingle()
+      if (p.error) throw p.error
+      exige(p.data, 'Este acesso não existe mais.')
+      const senha = provisoria(), r = await sb.auth.admin.createUser({ email: interno(email), password: senha, email_confirm: true, user_metadata: { nome: p.data!.nome, trocar_senha: true } })
+      if (r.error) throw /already|exists/i.test(r.error.message + r.error.code) ? new Erro('Já existe um acesso com esse e-mail.') : r.error
+      const m = await sb.from('gar_membros').update({ email: interno(email), user_id: r.data.user.id }).eq('email', email).select('email')
+      if (m.error || !m.data.length) { await sb.auth.admin.deleteUser(r.data.user.id); throw m.error || new Erro('Este acesso não existe mais.') }
+      return resp({ usuario: email, senha })
     }
     if (b.acao === 'senha') {
       const id = await daCasa(email); exige(id, 'Este acesso não foi criado pela garagem.')
       const senha = provisoria(), r = await sb.auth.admin.updateUserById(id!, { password: senha, user_metadata: { trocar_senha: true } })
       if (r.error) throw r.error
-      return resp({ usuario: email.slice(0, -FIM.length), senha })
+      return resp({ usuario: visivel(email), senha })
     }
     if (b.acao === 'remover') {
       exige(email !== user!.email!.toLowerCase(), 'Você não pode tirar o seu próprio acesso.')

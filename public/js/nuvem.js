@@ -125,7 +125,12 @@ window.Nuvem = {
   pronta: !!sb, DOMINIO,
   temEntrada: () => { try { return !!localStorage.getItem('garagemgaprj'); } catch { return false; } },
   sessao: async () => login(await sb.auth.getSession()).session,
-  entra: async (usuario, senha) => { const u = usuario.trim().toLowerCase(); return login(await sb.auth.signInWithPassword({ email: u.includes('@') ? u : u + DOMINIO, password: senha })).session; },
+  /* com e-mail: primeiro a senha criada pela garagem (ana=x.com@...), depois a conta que a pessoa já tenha */
+  entra: async (usuario, senha) => {
+    const u = usuario.trim().toLowerCase(), tenta = email => sb.auth.signInWithPassword({ email, password: senha });
+    const r = await tenta(u.replace('@', '=') + DOMINIO);
+    return login(u.includes('@') && r.error && r.error.code === 'invalid_credentials' ? await tenta(u) : r).session;
+  },
   sai: () => sb.auth.signOut({ scope: 'local' }).catch(() => {}),
   aoSair: f => sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') setTimeout(f); }),
   novaSenha: async s => login(await sb.auth.updateUser({ password: s, data: { trocar_senha: false } })),

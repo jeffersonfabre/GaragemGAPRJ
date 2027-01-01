@@ -6,7 +6,7 @@ const PERFIS = {
   oficial: ['Oficial de dia', 'Faz o mesmo e decide os pedidos'],
   admin: ['Administrador', 'Faz tudo, muda os ajustes e cria os acessos']
 };
-const local = e => String(e || '').endsWith(Nuvem.DOMINIO), usuarioDe = e => local(e) ? e.slice(0, -Nuvem.DOMINIO.length) : e;
+const local = e => String(e || '').endsWith(Nuvem.DOMINIO), usuarioDe = e => local(e) ? e.slice(0, -Nuvem.DOMINIO.length).replace(/=(?=[^=]*$)/, '@') : e;
 const campoSenha = (n, rot, auto, dica = '') => `<div class="cp"><label for="f-${n}">${rot}</label><span class="senha"><input id="f-${n}" name="${n}" type="password" autocomplete="${auto}" maxlength="72" autocapitalize="none" spellcheck="false"><button type="button" data-a="olho:f-${n}" aria-label="Mostrar a senha" aria-pressed="false">${ic('olho')}</button></span>${dica ? `<small>${dica}</small>` : ''}</div>`;
 function confereSenha(d) {
   if (d.nova.length < 8) throw new Error('Use pelo menos 8 letras ou números.');
@@ -97,9 +97,9 @@ FOLHAS.pessoa = {
     return {
       titulo: p ? h(p.nome) : 'Novo acesso', sub: p ? h(usuarioDe(p.email)) : 'Pode ser um por pessoa ou um por função', botao: p ? 'Guardar' : 'Criar acesso', antes: p && !eu ? `<button type="button" class="b p" data-a="tiraAcesso:${h(p.email)}">Tirar o acesso</button>` : '',
       corpo: `${cp('Nome', inp('nome', p ? p.nome : '', 'maxlength="80"'), 'Posto e nome de guerra. É o que sai nos registros')}
-      ${p ? '' : cp('Usuário', '<input id="f-usuario" name="usuario" maxlength="254" autocapitalize="none" spellcheck="false" autocomplete="off">', Entrada.google || !local(B.eu.email) ? 'O site cria a senha provisória. Para quem vai entrar com o Google, escreva o e-mail' : 'O site cria a senha provisória')}
+      ${p ? '' : cp('Usuário ou e-mail', '<input id="f-usuario" name="usuario" maxlength="200" autocapitalize="none" spellcheck="false" autocomplete="off">', 'É com ele que a pessoa entra. O site cria a senha provisória') + '<label class="mk"><input type="checkbox" name="propria" value="1"><span><b>Já tem conta própria</b><br><small>Entra com o e-mail e a senha do Obra 360, sem senha provisória</small></span></label>'}
       ${eu ? '<p><small>O seu próprio perfil só outro administrador muda.</small></p>' : `<fieldset><legend>Perfil</legend>${Object.entries(PERFIS).map(([id, [t, d]]) => `<label class="mk"><input type="radio" name="papel" value="${id}"${id === sel ? ' checked' : ''}><span><b>${t}</b><br><small>${d}</small></span></label>`).join('')}</fieldset>`}
-      ${p && local(p.email) && !eu ? `<div><button type="button" class="b v" data-a="outraSenha:${h(p.email)}">${ic('cadeado')}Criar nova senha provisória</button></div>` : ''}`
+      ${p && !eu ? `<div class="cartaz"><span><b>Senha</b></span><span>${local(p.email) ? 'Esqueceu a senha ou perdeu a provisória? Crie outra e entregue à pessoa. A antiga para de valer.' : 'Esta pessoa só entra se já tiver conta própria, como a do Obra 360. Se não tem, crie uma senha provisória: ela entra com este mesmo e-mail.'}</span><button type="button" class="b v" style="justify-self:start" data-a="outraSenha:${h(p.email)}">${ic('cadeado')}Criar senha provisória</button></div>` : ''}`
     };
   },
   muda(f, email, ev) { if (email || !ev || !f.usuario) return; if (ev.target.name === 'usuario') f.usuario.dataset.meu = '1'; else if (ev.target.name === 'nome' && !f.usuario.dataset.meu) f.usuario.value = sugere(f.nome.value); },
@@ -107,14 +107,15 @@ FOLHAS.pessoa = {
     const d = le(f), nome = d.nome.trim(); if (!nome) throw new Error('Informe o nome.');
     if (email) { await Nuvem.muda(email, d.papel ? { nome, papel: d.papel } : { nome }); await buscaAcessos(); if (email === B.eu.email) { B.eu.nome = nome; desenha(); } return { msg: nome + ' atualizado.' }; }
     const u = d.usuario.trim().toLowerCase(); if (!u) throw new Error('Informe o usuário.');
-    if (u.includes('@')) { await Nuvem.inclui(u, nome, d.papel); await buscaAcessos(); return { msg: nome + ' já pode entrar com ' + u + '.' }; }
+    if (d.propria) { if (!u.includes('@')) throw new Error('Para a conta própria, escreva o e-mail dela.'); await Nuvem.inclui(u, nome, d.papel); await buscaAcessos(); return { msg: nome + ' já pode entrar com ' + u + '.' }; }
     entrega = { nome, ...await Nuvem.conta('criar', { usuario: u, nome, papel: d.papel }) }; await buscaAcessos();
     return { depois: () => Folha.abre('entrega') };
   }
 };
+const recado = () => `${entrega.nome}, este é o seu acesso ao ${NOME}, o controle de viaturas do ${R.PADRAO.om}.\n\nEndereço: ${location.origin}\nUsuário: ${entrega.usuario}\nSenha provisória: ${entrega.senha}\n\nNa primeira entrada, o site pede para você criar a sua senha. Depois, para trocar, toque nas suas iniciais, no alto da tela, e em Trocar a senha.`;
 FOLHAS.entrega = {
   monta: () => entrega && ({
-    titulo: 'Entregue este acesso', sub: h(entrega.nome), corpo: `<div class="cartaz entrega"><small>Endereço</small><b>${h(location.host)}</b><small>Usuário</small><b>${h(entrega.usuario)}</b><small>Senha provisória</small><b class="cod">${h(entrega.senha)}</b></div><div><button type="button" class="b" data-a="copiaAcesso">${ic('copiar')}Copiar tudo</button></div><p>Copie agora: esta senha não aparece de novo. Na primeira entrada, a pessoa cria a dela.</p>`
+    titulo: 'Entregue este acesso', sub: h(entrega.nome), corpo: `<div class="cartaz entrega"><small>Endereço</small><b>${h(location.host)}</b><small>Usuário</small><b>${h(entrega.usuario)}</b><small>Senha provisória</small><b class="cod">${h(entrega.senha)}</b></div><div class="chips"><a class="b" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(recado())}">${ic('sobe')}Enviar por WhatsApp</a>${entrega.usuario.includes('@') ? `<a class="b v" href="mailto:${encodeURIComponent(entrega.usuario)}?subject=${encodeURIComponent('Seu acesso ao ' + NOME)}&body=${encodeURIComponent(recado())}">${ic('carta')}Enviar por e-mail</a>` : ''}<button type="button" class="b v" data-a="copiaAcesso">${ic('copiar')}Copiar</button></div><p>Envie só para a própria pessoa. Na primeira entrada, o site pede que ela crie a senha dela, e a provisória para de valer.</p><p><small>Esta senha não aparece de novo. Se perder, abra o nome da pessoa em Acessos e crie outra.</small></p>`
   })
 };
 
@@ -129,6 +130,6 @@ Object.assign(ACOES, {
     if (local(email)) await Nuvem.conta('remover', { email }); else await Nuvem.tira(email);
     Folha.fecha(); await buscaAcessos(); return { msg: p.nome + ' não entra mais.' };
   }, b),
-  outraSenha: (email, b) => roda(async () => { const p = acessos.find(x => x.email === email); entrega = { nome: p.nome, ...await Nuvem.conta('senha', { email }) }; Folha.abre('entrega'); return null; }, b),
-  copiaAcesso: b => roda(async () => { await navigator.clipboard.writeText(`${NOME}\n${location.origin}\nUsuário: ${entrega.usuario}\nSenha provisória: ${entrega.senha}`); return { msg: 'Acesso copiado.' }; }, b)
+  outraSenha: (email, b) => roda(async () => { const p = acessos.find(x => x.email === email); entrega = { nome: p.nome, ...await Nuvem.conta(local(email) ? 'senha' : 'converter', { email }) }; await buscaAcessos(); Folha.abre('entrega'); return null; }, b),
+  copiaAcesso: b => roda(async () => { await navigator.clipboard.writeText(recado()); return { msg: 'Acesso copiado.' }; }, b)
 });
