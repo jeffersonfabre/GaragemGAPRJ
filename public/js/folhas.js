@@ -274,8 +274,8 @@ const Fipe = {
   /* consulta por placa, em fase de teste no serviço: 5 por mês sem chave. Só quando a pessoa toca no botão */
   async placa(p) {
     const vai = u => fetch(u + p, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
-    /* se o navegador ou a rede barra o endereço de fora, vai pelo próprio site */
-    let r; try { r = await vai('https://fipe.parallelum.com.br/api/v2/plates/').catch(() => vai('/fipe/plates/')); } catch { throw new Error('O serviço de placas não respondeu. Preencha à mão ou tente mais tarde.'); }
+    /* primeiro pelo próprio site, que rede e navegador não barram; o endereço de fora é a reserva */
+    let r; try { r = await vai('/fipe/plates/').then(x => { if (x.status >= 500) throw new Error('site'); return x; }).catch(() => vai('https://fipe.parallelum.com.br/api/v2/plates/')); } catch (e) { throw new Error(`O serviço de placas não respondeu. Preencha à mão ou tente mais tarde. (versão ${VERSAO}, ${e.name})`); }
     if (r.status === 429) throw new Error('As consultas grátis deste mês acabaram. Preencha à mão.');
     if (r.status === 404 || r.status === 400) throw new Error('Placa não encontrada nessa base. Viatura oficial pode não aparecer. Preencha à mão.');
     const d = r.ok ? await r.json().catch(() => null) : null; if (!d || !(d.brand || d.model)) throw new Error('O serviço de placas está fora do ar. Preencha à mão ou tente mais tarde.');
