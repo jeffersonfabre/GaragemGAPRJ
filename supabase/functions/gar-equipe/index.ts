@@ -10,19 +10,26 @@ const FIM = '@garagemgaprj.invalid' // domínio que não existe e que nenhum out
 // Assim o administrador daqui cria e troca a senha sem tocar na conta que a pessoa tenha em outro sistema.
 const interno = (u: string) => u.replace('@', '=') + FIM
 const visivel = (e: string) => { const u = e.slice(0, -FIM.length), i = u.lastIndexOf('='); return i < 0 ? u : u.slice(0, i) + '@' + u.slice(i + 1) }
-// E-mail automático, de graça, por uma conta do Gmail: os segredos GAR_EMAIL e GAR_EMAIL_SENHA (senha de app) ficam no painel do Supabase.
-// Sem eles, não envia nada e o site oferece o botão. Nunca derruba a criação da senha.
+// E-mail automático, de graça. Os segredos ficam no painel do Supabase, nunca aqui:
+// Resend: GAR_RESEND_CHAVE e GAR_RESEND_DE, um endereço do domínio verificado lá (sem domínio próprio, o Resend só envia ao dono da conta).
+// Gmail, para quem não tem domínio: GAR_EMAIL e GAR_EMAIL_SENHA (senha de app). Com os dois, vale o Resend e o Gmail fica de reserva.
+// Sem nenhum, não envia nada e o site oferece o botão. Nunca derruba a criação da senha.
+async function peloResend(chave: string, de: string, para: string, subject: string, text: string) {
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', signal: AbortSignal.timeout(5000), headers: { Authorization: 'Bearer ' + chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: `GaragemGAPRJ <${de}>`, to: [para], subject, text }) })
+  if (!r.ok) throw new Error('resend ' + r.status + ' ' + ((await r.json().catch(() => null))?.name || ''))
+}
+async function peloGmail(user: string, pass: string, para: string, subject: string, text: string) {
+  const t = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass }, connectionTimeout: 4000, greetingTimeout: 4000, socketTimeout: 6000 })
+  await t.sendMail({ from: { name: 'GaragemGAPRJ', address: user }, to: { name: '', address: para }, subject, text })
+}
 async function avisa(para: string, nome: string, senha: string) {
-  const user = Deno.env.get('GAR_EMAIL')?.trim(), pass = Deno.env.get('GAR_EMAIL_SENHA')?.replace(/\s/g, '')
-  if (!user || !pass || !para.includes('@')) return {}
-  try {
-    const t = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass }, connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000 })
-    await t.sendMail({
-      from: { name: 'GaragemGAPRJ', address: user }, to: { name: '', address: para }, subject: 'Seu acesso ao GaragemGAPRJ',
-      text: `${nome}, este é o seu acesso ao GaragemGAPRJ, o controle de viaturas do GAP-RJ.\n\nEndereço: https://garagemgaprj.vercel.app\nUsuário: ${para}\nSenha provisória: ${senha}\n\nNa primeira entrada, o site pede para você criar a sua senha. Depois, para trocar, toque nas suas iniciais, no alto da tela, e em Trocar a senha.`
-    })
-    return { email: 'enviado' }
-  } catch (e) { console.error('gar-equipe email', (e as any)?.code || (e as any)?.message); return { email: 'falhou' } }
+  if (!para.includes('@')) return {}
+  const env = (n: string) => (Deno.env.get(n) || '').trim(), chave = env('GAR_RESEND_CHAVE'), de = env('GAR_RESEND_DE'), user = env('GAR_EMAIL'), pass = env('GAR_EMAIL_SENHA').replace(/\s/g, '')
+  const assunto = 'Seu acesso ao GaragemGAPRJ', texto = `${nome}, este é o seu acesso ao GaragemGAPRJ, o controle de viaturas do GAP-RJ.\n\nEndereço: https://garagemgaprj.vercel.app\nUsuário: ${para}\nSenha provisória: ${senha}\n\nNa primeira entrada, o site pede para você criar a sua senha. Depois, para trocar, toque nas suas iniciais, no alto da tela, e em Trocar a senha.`
+  const meios = [...(chave && de ? [() => peloResend(chave, de, para, assunto, texto)] : []), ...(user && pass ? [() => peloGmail(user, pass, para, assunto, texto)] : [])]
+  if (!meios.length) return {}
+  for (const envia of meios) try { await envia(); return { email: 'enviado' } } catch (e) { console.error('gar-equipe email', (e as any)?.code || (e as any)?.message) }
+  return { email: 'falhou' }
 }
 class Erro extends Error {}
 const exige = (ok: unknown, m: string) => { if (!ok) throw new Erro(m) }
