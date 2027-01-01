@@ -121,18 +121,24 @@ const login = r => { if (r.error) throw Object.assign(new Error(frase(r.error)),
 const semLogin = e => { if (e.dito) return new Error(e.dito); return new Error({ sem_permissao: 'Só o administrador muda os acessos.', ja_na_rua: 'Este acesso já existe.', unavailable: 'Não consegui falar com o servidor. Confira a internet e tente de novo.', sessao: 'A sua entrada venceu. Entre de novo.' }[e.code] || (/pelo menos um administrador/.test(e.message) ? e.message : 'Não consegui salvar. Confira os campos e tente de novo.')); };
 const tabela = async f => { try { return certo(await f(sb.from('gar_membros'))).data; } catch (e) { throw semLogin(e); } };
 
+let calado = false; /* saída que não deve recarregar a página */
 window.Nuvem = {
   pronta: !!sb, DOMINIO,
   temEntrada: () => { try { return !!localStorage.getItem('garagemgaprj'); } catch { return false; } },
   sessao: async () => login(await sb.auth.getSession()).session,
-  /* com e-mail: primeiro a senha criada pela garagem (ana=x.com@...), depois a conta que a pessoa já tenha */
+  /* com e-mail: primeiro a senha criada pela garagem (ana=x.com@...), depois a conta do próprio e-mail, que só vale se estiver liberada aqui.
+     Senha certa de outro lugar não entra nem mostra nada: é tratada como senha errada */
   entra: async (usuario, senha) => {
     const u = usuario.trim().toLowerCase(), tenta = email => sb.auth.signInWithPassword({ email, password: senha });
     const r = await tenta(u.replace('@', '=') + DOMINIO);
-    return login(u.includes('@') && r.error && r.error.code === 'invalid_credentials' ? await tenta(u) : r).session;
+    if (!u.includes('@') || !r.error || r.error.code !== 'invalid_credentials') return login(r).session;
+    const s = login(await tenta(u)).session;
+    if (await Nuvem.quemSou(u).catch(() => true)) return s; /* sem resposta: a tela seguinte avisa que está sem conexão */
+    calado = true; try { await Nuvem.sai(); } finally { calado = false; }
+    throw new Error('Usuário ou senha incorretos.');
   },
   sai: () => sb.auth.signOut({ scope: 'local' }).catch(() => {}),
-  aoSair: f => sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') setTimeout(f); }),
+  aoSair: f => sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && !calado) setTimeout(f); }),
   novaSenha: async s => login(await sb.auth.updateUser({ password: s, data: { trocar_senha: false } })),
   google: async () => login(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/', queryParams: { prompt: 'select_account' } } })),
   /* O Supabase só devolve a pessoa para endereço liberado no painel dele. Um código inválido não entra em conta nenhuma,
@@ -161,7 +167,6 @@ window.Nuvem = {
 
   /* ---------- acessos (só o administrador) ---------- */
   equipe: () => tabela(t => t.select('email,nome,papel,celular').order('nome')),
-  inclui: (email, nome, papel, celular) => tabela(t => t.insert({ email, nome, papel, celular })),
   muda: (email, d) => tabela(t => t.update(d).eq('email', email)),
   tira: email => tabela(t => t.delete().eq('email', email)),
   async conta(acao, d) { /* usuário e senha criados pela garagem: função gar-equipe */
