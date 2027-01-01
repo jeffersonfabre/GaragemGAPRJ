@@ -273,7 +273,9 @@ const Fipe = {
   },
   /* consulta por placa, em fase de teste no serviço: 5 por mês sem chave. Só quando a pessoa toca no botão */
   async placa(p) {
-    let r; try { r = await fetch('https://fipe.parallelum.com.br/api/v2/plates/' + p, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined }); } catch { throw new Error('O serviço de placas não respondeu. Preencha à mão ou tente mais tarde.'); }
+    const vai = u => fetch(u + p, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
+    /* se o navegador ou a rede barra o endereço de fora, vai pelo próprio site */
+    let r; try { r = await vai('https://fipe.parallelum.com.br/api/v2/plates/').catch(() => vai('/fipe/plates/')); } catch { throw new Error('O serviço de placas não respondeu. Preencha à mão ou tente mais tarde.'); }
     if (r.status === 429) throw new Error('As consultas grátis deste mês acabaram. Preencha à mão.');
     if (r.status === 404 || r.status === 400) throw new Error('Placa não encontrada nessa base. Viatura oficial pode não aparecer. Preencha à mão.');
     const d = r.ok ? await r.json().catch(() => null) : null; if (!d || !(d.brand || d.model)) throw new Error('O serviço de placas está fora do ar. Preencha à mão ou tente mais tarde.');
